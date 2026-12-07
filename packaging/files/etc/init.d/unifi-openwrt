@@ -24,6 +24,8 @@ start_service() {
 	config_get hw_caps main hw_caps 0
 	config_get inform_every main inform_every 0
 	config_get led_idle main led_idle ''
+	local led_mapping
+	config_get led_mapping main led_mapping ''
 	config_get uplink_port main uplink_port ''
 	local ft_relay ft_verbose
 	config_get_bool ft_relay main ft_relay 1
@@ -42,6 +44,7 @@ start_service() {
 	[ "$hw_caps" != 0 ] && procd_append_param command -hw-caps "$hw_caps"
 	[ "$inform_every" != 0 ] && procd_append_param command -inform-every "${inform_every}s"
 	[ -n "$led_idle" ] && procd_append_param command -led-idle "$led_idle"
+	[ -n "$led_mapping" ] && procd_append_param command -led-mapping "$led_mapping"
 	[ -n "$console" ] && procd_append_param command -console "$console"
 	[ -n "$uplink_port" ] && procd_append_param command -uplink-port "$uplink_port"
 	[ "$ft_relay" = 0 ] && procd_append_param command -ft-relay=false

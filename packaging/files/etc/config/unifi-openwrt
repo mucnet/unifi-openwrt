@@ -25,6 +25,9 @@ config unifi 'main'
 	# idle LED effect instead of steady blue: 'rainbow' (APs with RGB LED rings,
 	# e.g. the OnHub); empty = blue, like the UniFi model
 	option led_idle ''
+	# Override status LEDs with comma-separated names from /sys/class/leds.
+	# Unselected activity LEDs are left alone.
+	option led_mapping ''
 	# port that is always the uplink, e.g. 'wan' (empty = the port the gateway
 	# is behind, else the first lan port with link). WLANs on a VLAN are tagged
 	# on this port too (empty = the first port of br-lan).

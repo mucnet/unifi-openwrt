@@ -686,6 +686,11 @@ them:
 Blinking uses the kernel `timer` trigger. The state is re-applied when the
 daemon starts and after the AP reboots.
 
+An optional `led_mapping` UCI setting (or `-led-mapping`) selects exact
+comma-separated names from `/sys/class/leds` for status and Locate instead
+of the heuristic. Unselected activity LEDs remain untouched. Selected LEDs
+become status indicators, not activity indicators.
+
 UCI `led_idle 'rainbow'` replaces steady blue with a slow colour cycle on RGB
 LED rings. Empty (the default) behaves like the UniFi model.
 
