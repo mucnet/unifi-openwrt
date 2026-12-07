@@ -74,8 +74,8 @@ func TestApplyScriptRollback(t *testing.T) {
 	}
 	rb := sc[strings.Index(sc, "<<'RB'"):strings.Index(sc, "\nRB\n")]
 	ok := strings.Index(rb, "if [ -f /tmp/unifi-ok-ID1 ]; then")
-	restore := strings.Index(rb, "cp -p /etc/config/wireless.pre-unifi-ID1 /etc/config/wireless")
-	if ok < 0 || restore < ok || strings.Count(rb, "rm -f /etc/config/*.pre-unifi-ID1") != 2 {
+	restore := strings.Index(rb, "/usr/libexec/uow-rollback restore ID1")
+	if ok < 0 || restore < ok || !strings.Contains(sc, "/usr/libexec/uow-rollback prepare ID1 wireless") || strings.Count(rb, "rm -f /tmp/unifi-rollback-ID1.sh") != 2 {
 		t.Fatalf("rollback script:\n%s", rb)
 	}
 	if strings.Contains(sc, "%!") {
@@ -171,7 +171,7 @@ func TestLiveApplyScript(t *testing.T) {
 		t.Errorf("live script is not the normal one with the reload swapped:\n%s", live)
 	}
 	rb := live[strings.Index(live, "<<'RB'"):strings.Index(live, "\nRB\n")]
-	if !strings.Contains(rb, "cp -p /etc/config/wireless.pre-unifi-ID4 /etc/config/wireless") || !strings.Contains(rb, "|| true; wifi\n") {
+	if !strings.Contains(rb, "/usr/libexec/uow-rollback restore ID4") || !strings.Contains(rb, "|| true; wifi\n") {
 		t.Errorf("rollback no longer restores and reloads:\n%s", rb)
 	}
 	for _, s := range []string{live, rb[len("<<'RB'\n"):]} {

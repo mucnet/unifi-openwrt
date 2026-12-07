@@ -89,6 +89,9 @@ define Package/unifi-openwrt/install
 	$(INSTALL_DIR) $(1)/usr/bin $(1)/etc/init.d $(1)/etc/config
 	$(INSTALL_BIN) $(GO_PKG_BUILD_BIN_DIR)/uow $(1)/usr/bin/uow
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/packaging/files/etc/init.d/unifi-openwrt $(1)/etc/init.d/
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/packaging/files/etc/init.d/unifi-openwrt-recover $(1)/etc/init.d/
+	$(INSTALL_DIR) $(1)/usr/libexec
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/packaging/files/usr/libexec/uow-rollback $(1)/usr/libexec/
 	$(INSTALL_CONF) $(PKG_BUILD_DIR)/packaging/files/etc/config/unifi-openwrt $(1)/etc/config/
 endef
 
@@ -98,6 +101,7 @@ define Package/unifi-openwrt/preinst
 #!/bin/sh
 [ -z "$${IPKG_INSTROOT}" ] || exit 0
 [ -f /etc/config/unifi-openwrt ] || exit 0
+[ ! -e /etc/unifi-openwrt/rollback/pending ] || { echo 'unifi-openwrt: persistent rollback pending' >&2; exit 1; }
 for f in /tmp/unifi-rollback-*.sh; do
 	[ -f "$$f" ] || continue
 	id=$${f#/tmp/unifi-rollback-}; id=$${id%.sh}
@@ -125,6 +129,7 @@ define Package/unifi-openwrt/postinst
 mkdir -p "$${IPKG_INSTROOT}/etc/unifi-openwrt/state"
 chmod 700 "$${IPKG_INSTROOT}/etc/unifi-openwrt" "$${IPKG_INSTROOT}/etc/unifi-openwrt/state"
 [ -z "$${IPKG_INSTROOT}" ] || exit 0
+/etc/init.d/unifi-openwrt-recover enable || exit 1
 # an already running daemon (upgrade, or a former manual install) picks up
 # the new binary
 /etc/init.d/unifi-openwrt running 2>/dev/null && /etc/init.d/unifi-openwrt restart

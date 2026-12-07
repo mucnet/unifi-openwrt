@@ -16,6 +16,7 @@ if [ "$#" -eq 2 ]; then
 	actual=$(sha256sum "$pkg" | awk '{print $1}')
 	[ "$actual" = "$expected" ] || { echo 'SHA256 mismatch; upgrade canceled'; exit 1; }
 	printf '\n=== Upgrade preparation ===\n'
+	[ ! -e /etc/unifi-openwrt/rollback/pending ] || { echo 'Persistent rollback pending; upgrade canceled'; exit 1; }
 	for f in /tmp/unifi-rollback-*.sh; do
 		[ -f "$f" ] || continue
 		id=${f#/tmp/unifi-rollback-}; id=${id%.sh}
@@ -59,6 +60,7 @@ for key in enabled apply apply_snmp legacy_auto_trunk history_keep plan_verbose 
 done
 printf '\n=== Runtime ===\n'
 uow -status || true
+if [ -e /etc/unifi-openwrt/rollback/pending ]; then echo 'rollback_pending=yes'; else echo 'rollback_pending=no'; fi
 printf '\n=== Hardware ===\n'
 uow -doctor || true
 printf '\n=== VLAN plan (read-only) ===\n'
@@ -74,6 +76,9 @@ if command -v swconfig >/dev/null 2>&1; then
 		swconfig dev "$sw" show | awk '/^[[:space:]]*VLAN [0-9]+:|^[[:space:]]*vid:|^[[:space:]]*ports:|^[[:space:]]*link:/'
 	done
 fi
+printf '\n=== Local VLAN bridge and interface counts ===\n+ip link show | awk '/^[0-9]+: br-uow[0-9]+:/ {print $2}'
+iw dev 2>/dev/null | awk '/^[[:space:]]*type AP$/ {n++} END {print "AP interfaces=" n+0}'
+if command -v bridge >/dev/null 2>&1; then bridge vlan show || true; fi
 printf '\n=== SNMP listener count ===\n'
 netstat -lnu 2>/dev/null | awk '$4 ~ /:161$/ {n++} END {print n+0}'
 printf '\n=== Recent kernel resource/storage warnings ===\n'

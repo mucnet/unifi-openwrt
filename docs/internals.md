@@ -754,6 +754,16 @@ LED rings. Empty (the default) behaves like the UniFi model.
 
 ## Resource and upgrade safeguards
 
+Every new apply writes a durable single-transaction journal and saves the
+affected UCI files before changing them. Confirmation clears the journal
+before removing recovery copies. A five-minute timer restores an unconfirmed
+transaction on the current boot; the independent `unifi-openwrt-recover`
+init service (START=17) restores pending files on the next boot before the
+network starts and disables provisioning. An incomplete backup blocks recovery
+and leaves the journal for an administrator. The helper is required for apply.
+The network-before-Wi-Fi reload ordering follows the approach in upstream
+PR #25; this does not implement that PR's DSA port profiles.
+
 New installations default to `apply=0`. Package pre-install/pre-upgrade
 hooks disable provisioning before replacing an existing binary, stop the
 daemon and refuse an outstanding unconfirmed rollback. The standalone

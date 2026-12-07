@@ -17,15 +17,19 @@ import (
 const runtimeStatusPath = "/var/run/unifi-openwrt.status.json"
 
 type runtimeStatus struct {
-	PID          int       `json:"pid"`
-	Running      bool      `json:"running"`
-	Apply        bool      `json:"apply"`
-	Adopted      bool      `json:"adopted"`
-	Phase        string    `json:"provisioning"`
-	Changes      int       `json:"proposed_changes"`
-	LastInform   time.Time `json:"last_successful_inform"`
-	InformErrors int       `json:"consecutive_inform_errors"`
-	Updated      time.Time `json:"updated"`
+	PID               int       `json:"pid"`
+	Running           bool      `json:"running"`
+	Apply             bool      `json:"apply"`
+	Adopted           bool      `json:"adopted"`
+	Phase             string    `json:"provisioning"`
+	Changes           int       `json:"proposed_changes"`
+	LastInform        time.Time `json:"last_successful_inform"`
+	InformErrors      int       `json:"consecutive_inform_errors"`
+	Updated           time.Time `json:"updated"`
+	BootUptimeSeconds int64     `json:"system_uptime_seconds"`
+	MemAvailableKiB   int64     `json:"mem_available_kib"`
+	RollbackPending   bool      `json:"rollback_pending"`
+	RecoveryReady     bool      `json:"recovery_ready"`
 }
 
 var currentStatus *runtimeStatus
@@ -35,6 +39,21 @@ func writeRuntimeStatus() {
 		return
 	}
 	currentStatus.Updated = time.Now().UTC()
+	if raw, err := os.ReadFile("/proc/uptime"); err == nil {
+		if f := strings.Fields(string(raw)); len(f) > 0 {
+			if n, err := strconv.ParseFloat(f[0], 64); err == nil {
+				currentStatus.BootUptimeSeconds = int64(n)
+			}
+		}
+	}
+	if raw, err := os.ReadFile("/proc/meminfo"); err == nil {
+		currentStatus.MemAvailableKiB = availableMemoryKiB(string(raw))
+	}
+	_, err := os.Stat("/etc/unifi-openwrt/rollback/pending")
+	currentStatus.RollbackPending = err == nil
+	_, helperErr := os.Stat("/usr/libexec/uow-rollback")
+	_, bootErr := os.Stat("/etc/rc.d/S17unifi-openwrt-recover")
+	currentStatus.RecoveryReady = helperErr == nil && bootErr == nil
 	b, err := json.Marshal(currentStatus)
 	if err != nil {
 		return

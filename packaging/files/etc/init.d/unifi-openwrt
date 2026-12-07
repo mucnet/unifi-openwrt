@@ -16,6 +16,10 @@ start_service() {
 	config_get inform_url main inform_url 'http://192.168.1.1:8080/inform'
 	config_get hostname main hostname "$(uci -q get system.@system[0].hostname)"
 	config_get_bool apply main apply 0
+	if [ -e /etc/unifi-openwrt/rollback/pending ]; then
+		apply=0
+		logger -t unifi-openwrt 'pending rollback; provisioning disabled'
+	fi
 	local apply_snmp
 	config_get_bool apply_snmp main apply_snmp 0
 	local snmp_temperature

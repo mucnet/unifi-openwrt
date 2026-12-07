@@ -160,22 +160,29 @@ func applyScript(ops []translate.Op, rollback time.Duration, id string) (string,
 		p, _, _ := strings.Cut(op.Key, ".")
 		pkgs[p] = true
 	}
-	var backup, restore, commit, reload []string
+	var packages, commit, reload []string
+	withNetwork, withWireless := pkgs["network"], pkgs["wireless"]
 	for _, p := range []string{"wireless", "system", "network"} {
 		if !pkgs[p] {
 			continue
 		}
-		backup = append(backup, fmt.Sprintf("cp -p /etc/config/%[1]s /etc/config/%[1]s.pre-unifi-%[2]s", p, id))
-		restore = append(restore, fmt.Sprintf("cp -p /etc/config/%[1]s.pre-unifi-%[2]s /etc/config/%[1]s", p, id))
+		packages = append(packages, p)
 		commit = append(commit, "uci commit "+p)
 		switch p {
 		case "wireless":
-			reload = append(reload, wifiReload)
+			if !withNetwork {
+				reload = append(reload, wifiReload)
+			}
 		case "system":
 			reload = append(reload, "/etc/init.d/system reload; /etc/init.d/sysntpd restart")
 		case "network":
-			// detached: the reload may drop this SSH session
-			reload = append(reload, "(sleep 1; /etc/init.d/network reload) </dev/null >/dev/null 2>&1 &")
+			// Follow upstream PR #25's network-before-Wi-Fi ordering in this
+			// integration branch. A management reload can drop the session.
+			cmd := "/etc/init.d/network reload"
+			if withWireless {
+				cmd += "; " + wifiReload
+			}
+			reload = append(reload, "(trap '' HUP; sleep 1; "+cmd+") </dev/null >/dev/null 2>&1 &")
 		}
 		delete(pkgs, p)
 	}
@@ -184,18 +191,21 @@ func applyScript(ops []translate.Op, rollback time.Duration, id string) (string,
 	}
 	rbReload := strings.ReplaceAll(strings.Join(reload, "\n"), "wifi reload", "wifi")
 	script := fmt.Sprintf(`set -e
-%[3]s
+/usr/libexec/uow-rollback prepare %[1]s %[3]s
 cat > /tmp/unifi-rollback-%[1]s.sh <<'RB'
 #!/bin/sh
 sleep %[2]d
 if [ -f /tmp/unifi-ok-%[1]s ]; then
-%[8]s
+%[7]s
 exit 0
 fi
 logger -t unifi-openwrt "apply %[1]s not confirmed: rolling back"
+if /usr/libexec/uow-rollback restore %[1]s; then
 %[4]s
-%[5]s
-%[8]s
+else
+  rc=$?; [ "$rc" = 3 ] || exit "$rc"
+fi
+%[7]s
 RB
 chmod +x /tmp/unifi-rollback-%[1]s.sh
 # the timer must outlive this session; not every image has setsid (a
@@ -206,10 +216,10 @@ else
 	(trap "" HUP; exec sh /tmp/unifi-rollback-%[1]s.sh) </dev/null >/dev/null 2>&1 &
 fi
 uci batch
+%[5]s
 %[6]s
-%[7]s
 echo applied
-`, id, int(rollback.Seconds()), strings.Join(backup, "\n"), strings.Join(restore, "\n"), rbReload,
+`, id, int(rollback.Seconds()), strings.Join(packages, " "), rbReload,
 		strings.Join(commit, "\n"), strings.Join(reload, "\n"), cleanupScript(id))
 	return batch, script, nil
 }
@@ -218,7 +228,7 @@ echo applied
 func (cl *Client) Confirm(id string) error {
 	// only the marker: the rollback timer, still sleeping, checks it and then
 	// cleans up after itself (deleting the marker here would roll back)
-	_, err := cl.Run(fmt.Sprintf("touch /tmp/unifi-ok-%s", id))
+	_, err := cl.Run(fmt.Sprintf("/usr/libexec/uow-rollback confirm %[1]s && touch /tmp/unifi-ok-%[1]s", id))
 	return err
 }
 
@@ -226,17 +236,16 @@ func (cl *Client) Confirm(id string) error {
 // most 3 backups per package (the AP's /etc is flash). Run only by the
 // rollback timer itself (after it decided) or after RollbackNow.
 func cleanupScript(id string) string {
-	return fmt.Sprintf(`rm -f /etc/config/*.pre-unifi-%[1]s /tmp/unifi-rollback-%[1]s.sh /tmp/unifi-ok-%[1]s
-for p in wireless system network; do ls -1 /etc/config/$p.pre-unifi-* 2>/dev/null | sort -r | tail -n +4 | xargs -r rm -f; done`, id)
+	return fmt.Sprintf(`rm -f /tmp/unifi-rollback-%[1]s.sh /tmp/unifi-ok-%[1]s`, id)
 }
 
 // RollbackNow restores the config saved by apply id right away.
 func (cl *Client) RollbackNow(id string) error {
-	_, err := cl.Run(fmt.Sprintf(`touch /tmp/unifi-ok-%[1]s
-for p in wireless system network; do [ -f /etc/config/$p.pre-unifi-%[1]s ] && cp -p /etc/config/$p.pre-unifi-%[1]s /etc/config/$p; done
-[ -f /etc/config/system.pre-unifi-%[1]s ] && { /etc/init.d/system reload; /etc/init.d/sysntpd restart; }
-[ -f /etc/config/network.pre-unifi-%[1]s ] && { (sleep 1; /etc/init.d/network reload) </dev/null >/dev/null 2>&1 & }
-wifi`, id))
+	_, err := cl.Run(fmt.Sprintf(`set -e
+pkgs=$(/usr/libexec/uow-rollback restore %[1]s)
+touch /tmp/unifi-ok-%[1]s
+case " $pkgs " in *' system '*) /etc/init.d/system reload; /etc/init.d/sysntpd restart;; esac
+case " $pkgs " in *' network '*) (trap '' HUP; sleep 1; /etc/init.d/network reload; wifi) </dev/null >/dev/null 2>&1 &;; *' wireless '*) wifi;; esac`, id))
 	return err
 }
 

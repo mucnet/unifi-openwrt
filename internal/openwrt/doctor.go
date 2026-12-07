@@ -19,6 +19,9 @@ elif command -v opkg >/dev/null 2>&1; then
   opkg list-installed snmpd-ssl | grep -q '^snmpd-ssl ' && echo 'snmpd_ssl=yes'
 fi
 echo "overlay_free_kib=$(df -k /overlay 2>/dev/null | awk 'END {print $4}')"
+echo "mem_available_kib=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)"
+if [ -x /usr/libexec/uow-rollback ] && [ -x /etc/rc.d/S17unifi-openwrt-recover ]; then echo 'boot_recovery=yes'; else echo 'boot_recovery=no'; fi
+if [ -e /etc/unifi-openwrt/rollback/pending ]; then echo 'rollback_pending=yes'; else echo 'rollback_pending=no'; fi
 echo "regulatory_country=$(iw reg get 2>/dev/null | awk '/^country / {sub(/:$/, "", $2); print $2; exit}')"
 for l in /sys/class/leds/*; do
   [ -f "$l/brightness" ] && echo "led=${l##*/}"
@@ -81,6 +84,20 @@ func doctorReport(s *Snapshot, raw, hostapd string) string {
 	}
 	if strings.Contains(raw, "swconfig=yes") {
 		fmt.Fprintln(&b, "Note: legacy switch detected; do not assume physical jacks are Linux netdevs.")
+	}
+	for _, dep := range []struct{ key, note string }{
+		{"lldpctl", "Optional: install lldpd for upstream neighbor discovery."},
+		{"snmpd", "Optional: install snmpd-ssl for controller-managed SNMP."},
+		{"usteer", "Optional: install usteer for band steering if requested."},
+		{"tc", "Optional: install a suitable tc package for traffic limits if requested."},
+		{"bridge", "Optional: install the bridge utility for DSA diagnostics."},
+	} {
+		if strings.Contains(raw, dep.key+"=no\n") {
+			fmt.Fprintln(&b, dep.note)
+		}
+	}
+	if strings.Contains(raw, "boot_recovery=no") {
+		fmt.Fprintln(&b, "Warning: persistent recovery helper or boot service missing; provisioning will be refused.")
 	}
 	if s.Gateway == "" {
 		fmt.Fprintln(&b, "Warning: no default gateway detected.")
