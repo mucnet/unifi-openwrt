@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+package openwrt
+
+import (
+	"fmt"
+	"strings"
+)
+
+// doctorScript deliberately reads only capabilities, not configuration
+// values such as WLAN passwords, SNMP communities or adoption keys.
+const doctorScript = `
+for c in swconfig bridge iw hostapd_cli lldpctl snmpd usteer tc nft; do
+  if command -v "$c" >/dev/null 2>&1; then echo "$c=yes"; else echo "$c=no"; fi
+done
+if command -v apk >/dev/null 2>&1; then
+  apk info -e snmpd-ssl >/dev/null 2>&1 && echo 'snmpd_ssl=yes'
+elif command -v opkg >/dev/null 2>&1; then
+  opkg list-installed snmpd-ssl | grep -q '^snmpd-ssl ' && echo 'snmpd_ssl=yes'
+fi
+echo "overlay_free_kib=$(df -k /overlay 2>/dev/null | awk 'END {print $4}')"
+echo "regulatory_country=$(iw reg get 2>/dev/null | awk '/^country / {sub(/:$/, "", $2); print $2; exit}')"
+for l in /sys/class/leds/*; do
+  [ -f "$l/brightness" ] && echo "led=${l##*/}"
+done
+for h in /sys/class/hwmon/hwmon*; do
+  [ -f "$h/name" ] || continue
+  name=$(cat "$h/name")
+  for f in "$h"/temp*_input; do
+    [ -f "$f" ] && echo "sensor=$name/${f##*/}:$(cat "$f")"
+  done
+done
+for z in /sys/class/thermal/thermal_zone*; do
+  [ -f "$z/temp" ] && echo "sensor=$(cat "$z/type"):$(cat "$z/temp")"
+done
+true
+`
+
+// Doctor provides an offline, read-only capability and dependency report.
+func (cl *Client) Doctor() (string, error) {
+	s, err := cl.Collect()
+	if err != nil {
+		return "", err
+	}
+	raw, err := cl.Run(doctorScript)
+	if err != nil {
+		return "", err
+	}
+	hostapd, _ := cl.Run(featureScript)
+	return doctorReport(s, string(raw), string(hostapd)), nil
+}
+
+func doctorReport(s *Snapshot, raw, hostapd string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Device: %s\nOpenWrt: %s\n", s.Model, s.Release)
+	fmt.Fprintf(&b, "Radios: %d enabled, %d disabled\n", len(s.Radios), len(s.OffRadios))
+	for _, r := range s.Radios {
+		fmt.Fprintf(&b, "  %s: %s, %d streams, %d MHz, %d WLANs\n", r.Section, r.Band, r.NSS, r.Width, len(r.VAPs))
+	}
+	fmt.Fprintf(&b, "Ethernet ports: %d\n", len(s.physPorts()))
+	for _, p := range s.physPorts() {
+		fmt.Fprintf(&b, "  %s: up=%t speed=%d Mbit/s\n", p.Name, p.Up, p.Speed)
+	}
+	fmt.Fprintf(&b, "Management IPv4 present: %t\nDefault gateway present: %t\n", s.IP != "", s.Gateway != "")
+	caps := map[string]bool{}
+	for _, x := range strings.Fields(hostapd) {
+		caps[x] = true
+	}
+	fmt.Fprintf(&b, "hostapd capabilities: 802.11k=%t 802.11v=%t 802.11r=%t\n", caps["11k"], caps["11v"], caps["11r"])
+	fmt.Fprintln(&b, "Local dependencies and hardware:")
+	b.WriteString(raw)
+	if !strings.HasSuffix(raw, "\n") {
+		b.WriteByte('\n')
+	}
+	if !caps["11k"] || !caps["11v"] {
+		fmt.Fprintln(&b, "Note: full wpad may be needed for roaming features.")
+	}
+	if strings.Contains(raw, "swconfig=yes") {
+		fmt.Fprintln(&b, "Note: legacy switch detected; do not assume physical jacks are Linux netdevs.")
+	}
+	if s.Gateway == "" {
+		fmt.Fprintln(&b, "Warning: no default gateway detected.")
+	}
+	return b.String()
+}

@@ -78,6 +78,7 @@ func main() {
 	healthEvery := flag.Duration("health-every", time.Minute, "health check period")
 	sshListen := flag.String("ssh-listen", ":2222", "fake device SSH (adoption only); empty = off")
 	dump := flag.String("dump", "", "write what the daemon reads from the AP to this file, with MAC and IP addresses, SSIDs and names replaced, and exit (to attach to a bug report; \"-\" = standard output)")
+	doctor := flag.Bool("doctor", false, "show read-only hardware capabilities and optional dependencies, then exit")
 	ftOn := flag.Bool("ft-relay", true, "relay 802.11r key exchange and roam announcements between this AP and UniFi APs (daemon on the AP, kernel veth driver)")
 	ftVerbose := flag.Bool("ft-verbose", false, "log every relayed 802.11r frame and roam announcement")
 	maxErrors := flag.Int("max-errors", 0, "stop after this many bad answers in a row (0 = never: keep trying, up to a minute apart)")
@@ -91,6 +92,20 @@ func main() {
 		for _, m := range models.All() {
 			fmt.Println(m)
 		}
+		return
+	}
+	if *doctor {
+		addr := *apAddr
+		if addr == "" {
+			addr = "local"
+		}
+		cl := openwrt.NewClient(openwrt.Target{Addr: addr, User: *apUser, KeyFile: *apKey, KnownHosts: *apKH})
+		defer cl.Close()
+		report, err := cl.Doctor()
+		if err != nil {
+			log.Fatalf("doctor: %v", err)
+		}
+		fmt.Print(report)
 		return
 	}
 	if *dump != "" {
