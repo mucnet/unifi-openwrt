@@ -364,9 +364,11 @@ func main() {
 	acsChecked := time.Now()
 	lastFT := time.Now()
 	for {
+		cycleStart := time.Now()
 		cfgBefore := x.S.CfgVersion
 		liveInformURL.Store(x.S.InformURL)
 		next, ok := informOnce(x, client, statePath)
+		informDuration := time.Since(cycleStart)
 		if ap != nil && time.Since(lastFT) >= 15*time.Second {
 			lastFT = time.Now()
 			if updateFTPeers(scans.siblingFT()) {
@@ -477,6 +479,13 @@ func main() {
 		}
 
 		wait := interval
+		elapsed := time.Since(cycleStart)
+		if ok && elapsed >= max(interval, 5*time.Second) {
+			log.Printf("INFORM: slow cycle: request/collection=%s total=%s interval=%s config_changed=%t", informDuration.Round(time.Millisecond), elapsed.Round(time.Millisecond), interval, x.S.CfgVersion != cfgBefore)
+		}
+		if ok {
+			wait = informWait(interval, elapsed)
+		}
 		if next.Immediate {
 			wait = 500 * time.Millisecond
 		}
@@ -505,6 +514,13 @@ func main() {
 		case <-time.After(wait):
 		}
 	}
+}
+
+// Keep the successful start-to-start inform cadence close to the requested
+// interval, even when collecting or processing a configuration takes time.
+// Retain a minimum pause to avoid a busy loop on slower APs.
+func informWait(interval, elapsed time.Duration) time.Duration {
+	return max(500*time.Millisecond, interval-elapsed)
 }
 
 // checkClock compares the AP's clock with the controller's (from the reply
