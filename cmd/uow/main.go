@@ -23,6 +23,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"github.com/antoniocosta/unifi-openwrt/internal/models"
@@ -79,6 +80,7 @@ func main() {
 	sshListen := flag.String("ssh-listen", ":2222", "fake device SSH (adoption only); empty = off")
 	dump := flag.String("dump", "", "write what the daemon reads from the AP to this file, with MAC and IP addresses, SSIDs and names replaced, and exit (to attach to a bug report; \"-\" = standard output)")
 	doctor := flag.Bool("doctor", false, "show read-only hardware capabilities and optional dependencies, then exit")
+	temperatures := flag.Bool("temperature", false, "print available temperature sensors as JSON, then exit")
 	ftOn := flag.Bool("ft-relay", true, "relay 802.11r key exchange and roam announcements between this AP and UniFi APs (daemon on the AP, kernel veth driver)")
 	ftVerbose := flag.Bool("ft-verbose", false, "log every relayed 802.11r frame and roam announcement")
 	maxErrors := flag.Int("max-errors", 0, "stop after this many bad answers in a row (0 = never: keep trying, up to a minute apart)")
@@ -106,6 +108,22 @@ func main() {
 			log.Fatalf("doctor: %v", err)
 		}
 		fmt.Print(report)
+		return
+	}
+	if *temperatures {
+		addr := *apAddr
+		if addr == "" {
+			addr = "local"
+		}
+		cl := openwrt.NewClient(openwrt.Target{Addr: addr, User: *apUser, KeyFile: *apKey, KnownHosts: *apKH})
+		defer cl.Close()
+		result, err := cl.Temperatures()
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(result); err != nil {
+			log.Fatal(err)
+		}
 		return
 	}
 	if *dump != "" {

@@ -234,6 +234,10 @@ Run `uow -doctor` on an access point to display detected radios, Ethernet
 ports, roaming capabilities, optional tools, storage, LEDs and temperature
 sensors. The report is read-only and does not connect to the UniFi controller.
 
+`uow -temperature` prints all readable hwmon and thermal zone sensors as
+JSON in degrees Celsius, including chip names and optional sensor labels.
+An unsupported device returns an empty list rather than a made-up value.
+
 ## Safety design
 
 - **Log-only mode**: With `apply '0'` (flag: No `-apply`) the daemon only logs
