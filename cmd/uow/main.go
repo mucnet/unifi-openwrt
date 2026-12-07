@@ -72,6 +72,7 @@ func main() {
 	suggest := flag.Bool("suggest", false, "suggest the closest UniFi model for the AP (-ap) and exit")
 	profileCaps := flag.Bool("profile-caps", false, "report the real U7PG2's capability words (wifi/fw/radio caps); the translator clamps what the AP can't do")
 	apply := flag.Bool("apply", false, "apply the controller's wireless settings to the AP (with automatic rollback); default log-only")
+	flag.BoolVar(&applySNMP, "apply-snmp", false, "independently apply controller SNMP settings on the management IPv4 address")
 	stopOnReset := flag.Bool("stop-on-reset", true, "exit after a setdefault (device removed) instead of going pending again")
 	flag.BoolVar(&locateBeepOn, "locate-beep", true, "beep on Locate (APs with a speaker)")
 	stateDir := flag.String("state", "uow-state", "state directory (created mode 700)")
@@ -707,7 +708,7 @@ func syncAP(ap *openwrt.Client, cfgPath string, apply bool, api *unifiapi.Client
 	defer syncSteering(ap, cfgPath, apply)
 	defer syncLimits(ap, cfgPath, apply)
 	defer syncMesh(ap, cfgPath, apply)
-	if apply {
+	if apply || applySNMP {
 		defer syncSNMP(ap, cfgPath)
 	}
 	r, err := plan(ap, cfgPath)
@@ -1501,15 +1502,31 @@ func ledUpdate(ap *openwrt.Client, x *device.Session) {
 // hwCaps: -hw-caps.
 var hwCaps int
 
+var applySNMP bool
+
 // syncSNMP: the controller's snmp.* -> snmpd (internal/openwrt/snmp.go).
 func syncSNMP(ap *openwrt.Client, cfgPath string) {
 	b, err := os.ReadFile(cfgPath)
 	if err != nil {
 		return
 	}
-	conf, err := openwrt.SNMPConfig(translate.ParseCfg(string(b)))
+	cfg := translate.ParseCfg(string(b))
+	var conf string
+	if applySNMP && cfg["snmp.status"] == "enabled" {
+		snap, readErr := ap.Collect()
+		if readErr != nil {
+			log.Printf("SNMP: cannot read management address: %v", readErr)
+			return
+		}
+		conf, err = openwrt.SNMPConfigBound(cfg, snap.IP)
+	} else {
+		conf, err = openwrt.SNMPConfig(cfg)
+	}
 	if err != nil {
 		log.Printf("SNMP: %v", err)
+		if applySNMP {
+			_, _ = ap.SyncSNMP("")
+		}
 		return
 	}
 	changed, err := ap.SyncSNMP(conf)
