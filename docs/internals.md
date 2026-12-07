@@ -707,6 +707,13 @@ comma-separated names from `/sys/class/leds` for status and Locate instead
 of the heuristic. Unselected activity LEDs remain untouched. Selected LEDs
 become status indicators, not activity indicators.
 
+On local APs, optional `led_blackout` (or `-led-blackout`) is `all` or
+a list of activity LED names. With the UniFi LED switched off, these LEDs
+are temporarily dark; when switched on their saved triggers, brightness
+and known trigger settings are restored. Status LEDs keep their original
+UniFi behavior. Unsupported triggers are left alone. The protected
+snapshot is valid only for the current boot.
+
 UCI `led_idle 'rainbow'` replaces steady blue with a slow colour cycle on RGB
 LED rings. Empty (the default) behaves like the UniFi model.
 

@@ -228,6 +228,12 @@ part of this repository.
 - A UniFi controller on the same network that the AP can reach on port
   8080, and that can reach the AP's adoption SSH port (default 2222).
 
+## Hardware readiness check
+
+Run `uow -doctor` on an access point to display detected radios, Ethernet
+ports, roaming capabilities, optional tools, storage, LEDs and temperature
+sensors. The report is read-only and does not connect to the UniFi controller.
+
 ## Safety design
 
 - **Log-only mode**: With `apply '0'` (flag: No `-apply`) the daemon only logs
