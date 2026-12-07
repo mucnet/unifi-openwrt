@@ -23,6 +23,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"github.com/antoniocosta/unifi-openwrt/internal/models"
@@ -82,6 +83,7 @@ func main() {
 	sshListen := flag.String("ssh-listen", ":2222", "fake device SSH (adoption only); empty = off")
 	dump := flag.String("dump", "", "write what the daemon reads from the AP to this file, with MAC and IP addresses, SSIDs and names replaced, and exit (to attach to a bug report; \"-\" = standard output)")
 	doctor := flag.Bool("doctor", false, "show read-only hardware capabilities and optional dependencies, then exit")
+	temperatures := flag.Bool("temperature", false, "print available temperature sensors as JSON, then exit")
 	ftOn := flag.Bool("ft-relay", true, "relay 802.11r key exchange and roam announcements between this AP and UniFi APs (daemon on the AP, kernel veth driver)")
 	ftVerbose := flag.Bool("ft-verbose", false, "log every relayed 802.11r frame and roam announcement")
 	maxErrors := flag.Int("max-errors", 0, "stop after this many bad answers in a row (0 = never: keep trying, up to a minute apart)")
@@ -109,6 +111,22 @@ func main() {
 			log.Fatalf("doctor: %v", err)
 		}
 		fmt.Print(report)
+		return
+	}
+	if *temperatures {
+		addr := *apAddr
+		if addr == "" {
+			addr = "local"
+		}
+		cl := openwrt.NewClient(openwrt.Target{Addr: addr, User: *apUser, KeyFile: *apKey, KnownHosts: *apKH})
+		defer cl.Close()
+		result, err := cl.Temperatures()
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(result); err != nil {
+			log.Fatal(err)
+		}
 		return
 	}
 	if *dump != "" {
@@ -396,9 +414,11 @@ func main() {
 	acsChecked := time.Now()
 	lastFT := time.Now()
 	for {
+		cycleStart := time.Now()
 		cfgBefore := x.S.CfgVersion
 		liveInformURL.Store(x.S.InformURL)
 		next, ok := informOnce(x, client, statePath)
+		informDuration := time.Since(cycleStart)
 		if ap != nil && time.Since(lastFT) >= 15*time.Second {
 			lastFT = time.Now()
 			if updateFTPeers(scans.siblingFT()) {
@@ -509,6 +529,13 @@ func main() {
 		}
 
 		wait := interval
+		elapsed := time.Since(cycleStart)
+		if ok && elapsed >= max(interval, 5*time.Second) {
+			log.Printf("INFORM: slow cycle: request/collection=%s total=%s interval=%s config_changed=%t", informDuration.Round(time.Millisecond), elapsed.Round(time.Millisecond), interval, x.S.CfgVersion != cfgBefore)
+		}
+		if ok {
+			wait = informWait(interval, elapsed)
+		}
 		if next.Immediate {
 			wait = 500 * time.Millisecond
 		}
@@ -537,6 +564,13 @@ func main() {
 		case <-time.After(wait):
 		}
 	}
+}
+
+// Keep the successful start-to-start inform cadence close to the requested
+// interval, even when collecting or processing a configuration takes time.
+// Retain a minimum pause to avoid a busy loop on slower APs.
+func informWait(interval, elapsed time.Duration) time.Duration {
+	return max(500*time.Millisecond, interval-elapsed)
 }
 
 // checkClock compares the AP's clock with the controller's (from the reply

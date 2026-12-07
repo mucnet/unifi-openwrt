@@ -23,16 +23,6 @@ echo "regulatory_country=$(iw reg get 2>/dev/null | awk '/^country / {sub(/:$/, 
 for l in /sys/class/leds/*; do
   [ -f "$l/brightness" ] && echo "led=${l##*/}"
 done
-for h in /sys/class/hwmon/hwmon*; do
-  [ -f "$h/name" ] || continue
-  name=$(cat "$h/name")
-  for f in "$h"/temp*_input; do
-    [ -f "$f" ] && echo "sensor=$name/${f##*/}:$(cat "$f")"
-  done
-done
-for z in /sys/class/thermal/thermal_zone*; do
-  [ -f "$z/temp" ] && echo "sensor=$(cat "$z/type"):$(cat "$z/temp")"
-done
 true
 `
 
@@ -47,7 +37,21 @@ func (cl *Client) Doctor() (string, error) {
 		return "", err
 	}
 	hostapd, _ := cl.Run(featureScript)
-	return doctorReport(s, string(raw), string(hostapd)), nil
+	report := doctorReport(s, string(raw), string(hostapd))
+	temps, err := cl.Temperatures()
+	if err != nil {
+		return report + "Temperature sensors: unavailable\n", nil
+	}
+	return report + temperatureReport(temps), nil
+}
+
+func temperatureReport(temps []Temperature) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Temperature sensors: %d\n", len(temps))
+	for _, t := range temps {
+		fmt.Fprintf(&b, "  %s (%s %s): %.1f C\n", t.ID, t.Chip, t.Label, t.Celsius)
+	}
+	return b.String()
 }
 
 func doctorReport(s *Snapshot, raw, hostapd string) string {

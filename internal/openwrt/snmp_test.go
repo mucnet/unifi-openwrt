@@ -43,10 +43,14 @@ func TestSNMPConfigBound(t *testing.T) {
 			t.Errorf("accepted address %q", addr)
 		}
 	}
-	for _, community := range []string{"", "public"} {
+	for _, community := range []string{""} {
 		cfg["snmp.community"] = community
 		if _, err := SNMPConfigBound(cfg, "192.0.2.10"); err == nil {
 			t.Errorf("accepted default community %q", community)
 		}
+	}
+	cfg["snmp.community"] = "public"
+	if conf, err := SNMPConfigBound(cfg, "192.0.2.10"); err != nil || !strings.Contains(conf, "rocommunity public default") {
+		t.Fatalf("explicit public community refused: %v", err)
 	}
 }
