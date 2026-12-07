@@ -22,6 +22,15 @@ import (
 
 const SNMPConf = "/etc/unifi-openwrt/snmpd.conf"
 
+// SNMPTemperature adds a fixed, read-only extension. The output is JSON
+// from the local sensor collector, not an emulated standard sensor MIB.
+func SNMPTemperature(conf string) string {
+	if conf == "" {
+		return ""
+	}
+	return conf + "extend uowTemperature /usr/bin/uow -temperature\n"
+}
+
 // SNMPConfigBound is the explicit independent-provisioning mode. It listens
 // only on the discovered management IPv4 address and refuses missing
 // v1/v2c credentials. An explicitly configured public community is allowed.

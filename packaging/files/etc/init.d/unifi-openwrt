@@ -18,6 +18,8 @@ start_service() {
 	config_get_bool apply main apply 1
 	local apply_snmp
 	config_get_bool apply_snmp main apply_snmp 0
+	local snmp_temperature
+	config_get_bool snmp_temperature main snmp_temperature 0
 	config_get_bool profile_caps main profile_caps 1
 	config_get_bool locate_beep main locate_beep 1
 	config_get ssh_port main ssh_port 2222
@@ -25,6 +27,8 @@ start_service() {
 	config_get_bool mesh_uplink main mesh_uplink 0
 	config_get hw_caps main hw_caps 0
 	config_get inform_every main inform_every 0
+	local inform_trace
+	config_get_bool inform_trace main inform_trace 0
 	config_get led_idle main led_idle ''
 	local led_mapping
 	config_get led_mapping main led_mapping ''
@@ -44,10 +48,12 @@ start_service() {
 		-locate-beep=$([ "$locate_beep" = 1 ] && echo true || echo false)
 	[ "$apply" = 1 ] && procd_append_param command -apply
 	[ "$apply_snmp" = 1 ] && procd_append_param command -apply-snmp
+	[ "$snmp_temperature" = 1 ] && procd_append_param command -snmp-temperature
 	[ "$profile_caps" = 1 ] && procd_append_param command -profile-caps
 	[ "$mesh_uplink" = 1 ] && procd_append_param command -mesh-uplink
 	[ "$hw_caps" != 0 ] && procd_append_param command -hw-caps "$hw_caps"
 	[ "$inform_every" != 0 ] && procd_append_param command -inform-every "${inform_every}s"
+	[ "$inform_trace" = 1 ] && procd_append_param command -inform-trace
 	[ -n "$led_idle" ] && procd_append_param command -led-idle "$led_idle"
 	[ -n "$led_mapping" ] && procd_append_param command -led-mapping "$led_mapping"
 	[ -n "$led_blackout" ] && procd_append_param command -led-blackout "$led_blackout"

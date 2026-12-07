@@ -658,6 +658,10 @@ Whether a given model is accepted depends on the controller version: Network
 10.4 no longer lists the first-generation UAP-AC (`U7E`) and AC Outdoor
 (`U7O`), for example. Only `U7PG2` on Network 10.6 has been tested.
 
+With `snmp_temperature=1`, a local SNMP agent also exposes the read-only
+`uowTemperature` extension (JSON from `uow -temperature`) via
+NET-SNMP-EXTEND-MIB. This requires Net-SNMP's extend module.
+
 ## Status LED
 
 Code: `internal/openwrt/led.go` (states and renderer), `internal/openwrt/actions.go`.

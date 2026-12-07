@@ -54,3 +54,12 @@ func TestSNMPConfigBound(t *testing.T) {
 		t.Fatalf("explicit public community refused: %v", err)
 	}
 }
+
+func TestSNMPTemperature(t *testing.T) {
+	if SNMPTemperature("") != "" {
+		t.Fatal("extension enabled while SNMP is disabled")
+	}
+	if got := SNMPTemperature("agentaddress udp:192.0.2.10:161\n"); !strings.Contains(got, "extend uowTemperature /usr/bin/uow -temperature\n") {
+		t.Fatal("temperature extension missing")
+	}
+}

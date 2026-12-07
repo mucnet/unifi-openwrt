@@ -70,12 +70,14 @@ func main() {
 	flag.StringVar(&ledMapping, "led-mapping", "", "comma-separated LED sysfs names for status and Locate; empty = automatic")
 	flag.StringVar(&ledBlackout, "led-blackout", "", "activity LEDs to turn off with the UniFi LED setting: all or comma-separated sysfs names (local AP only)")
 	informEvery := flag.Duration("inform-every", 0, "inform at least this often (0 = the controller's interval, 10 s); 2s makes the panel's live bars move")
+	flag.BoolVar(&informTrace, "inform-trace", false, "log inform timing and HTTP status without packet contents")
 	modelCode := flag.String("model", "U7PG2", "UniFi model to be adopted as (see -models / -suggest)")
 	listModels := flag.Bool("models", false, "list the UniFi AP models and exit")
 	suggest := flag.Bool("suggest", false, "suggest the closest UniFi model for the AP (-ap) and exit")
 	profileCaps := flag.Bool("profile-caps", false, "report the real U7PG2's capability words (wifi/fw/radio caps); the translator clamps what the AP can't do")
 	apply := flag.Bool("apply", false, "apply the controller's wireless settings to the AP (with automatic rollback); default log-only")
 	flag.BoolVar(&applySNMP, "apply-snmp", false, "independently apply controller SNMP settings on the management IPv4 address")
+	flag.BoolVar(&snmpTemperature, "snmp-temperature", false, "expose local temperature JSON through the Net-SNMP extend MIB")
 	stopOnReset := flag.Bool("stop-on-reset", true, "exit after a setdefault (device removed) instead of going pending again")
 	flag.BoolVar(&locateBeepOn, "locate-beep", true, "beep on Locate (APs with a speaker)")
 	stateDir := flag.String("state", "uow-state", "state directory (created mode 700)")
@@ -415,6 +417,9 @@ func main() {
 	lastFT := time.Now()
 	for {
 		cycleStart := time.Now()
+		if informTrace {
+			log.Printf("INFORM TRACE: cycle start adopted=%t", x.S.Adopted)
+		}
 		cfgBefore := x.S.CfgVersion
 		liveInformURL.Store(x.S.InformURL)
 		next, ok := informOnce(x, client, statePath)
@@ -546,6 +551,9 @@ func main() {
 				log.Printf("%d bad answer(s) in a row: next inform in %s", errs, wait)
 			}
 		}
+		if informTrace {
+			log.Printf("INFORM TRACE: cycle done ok=%t request=%s total=%s interval=%s wait=%s config_changed=%t immediate=%t", ok, informDuration.Round(time.Millisecond), elapsed.Round(time.Millisecond), interval, wait, x.S.CfgVersion != cfgBefore, next.Immediate)
+		}
 		select {
 		case <-stop:
 			log.Printf("stopped by signal")
@@ -572,6 +580,8 @@ func main() {
 func informWait(interval, elapsed time.Duration) time.Duration {
 	return max(500*time.Millisecond, interval-elapsed)
 }
+
+var informTrace bool
 
 // checkClock compares the AP's clock with the controller's (from the reply
 // just received) and repairs it when they are too far apart: see
@@ -617,6 +627,9 @@ func informOnce(x *device.Session, c *http.Client, statePath string) (device.Out
 	if err != nil {
 		log.Printf("POST: %v", err)
 		return device.Outcome{}, false
+	}
+	if informTrace {
+		log.Printf("INFORM TRACE: HTTP %d", resp.StatusCode)
 	}
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	resp.Body.Close()
@@ -1588,6 +1601,7 @@ func ledUpdate(ap *openwrt.Client, x *device.Session) {
 var hwCaps int
 
 var applySNMP bool
+var snmpTemperature bool
 
 // syncSNMP: the controller's snmp.* -> snmpd (internal/openwrt/snmp.go).
 func syncSNMP(ap *openwrt.Client, cfgPath string) {
@@ -1613,6 +1627,9 @@ func syncSNMP(ap *openwrt.Client, cfgPath string) {
 			_, _ = ap.SyncSNMP("")
 		}
 		return
+	}
+	if snmpTemperature && ap.IsLocal() {
+		conf = openwrt.SNMPTemperature(conf)
 	}
 	changed, err := ap.SyncSNMP(conf)
 	switch {
