@@ -1,10 +1,11 @@
 'use strict';
 'require view';
-'require fs';
+'require rpc';
 'require poll';
 'require dom';
 
 function renderStatus(s) {
+	if (s && s.error) return E('p', { 'class': 'alert-message warning' }, s.error);
 	if (!s || !s.updated) return E('p', {}, _('No runtime status is available. Enable the daemon in Settings.'));
 	var updated = Date.parse(s.updated), age = isNaN(updated) ? null : Math.max(0, Math.round((Date.now() - updated) / 1000));
 	var stale = age === null || age > 60;
@@ -27,8 +28,13 @@ function renderStatus(s) {
 	}));
 }
 
+var callStatus = rpc.declare({ object: 'luci.unifi-openwrt', method: 'status', expect: { '': {} }, reject: true });
+
 function readStatus() {
-	return fs.read('/var/run/unifi-openwrt.status.json').then(function(raw) { return JSON.parse(raw); }).catch(function() { return null; });
+	return callStatus().then(function(result) {
+		if (!result || typeof result.status !== 'string') return {error: _('Invalid response from the UniFi status RPC service.')};
+		return result.status ? JSON.parse(result.status) : null;
+	}).catch(function(err) { return {error: _('Cannot read runtime status: %s').format(String(err))}; });
 }
 
 return view.extend({

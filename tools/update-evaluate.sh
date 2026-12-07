@@ -76,7 +76,8 @@ if command -v swconfig >/dev/null 2>&1; then
 		swconfig dev "$sw" show | awk '/^[[:space:]]*VLAN [0-9]+:|^[[:space:]]*vid:|^[[:space:]]*ports:|^[[:space:]]*link:/'
 	done
 fi
-printf '\n=== Local VLAN bridge and interface counts ===\n+ip link show | awk '/^[0-9]+: br-uow[0-9]+:/ {print $2}'
+printf '\n=== Local VLAN bridge and interface counts ===\n'
+ip link show | awk '/^[0-9]+: br-uow[0-9]+:/ {print $2}'
 iw dev 2>/dev/null | awk '/^[[:space:]]*type AP$/ {n++} END {print "AP interfaces=" n+0}'
 if command -v bridge >/dev/null 2>&1; then bridge vlan show || true; fi
 printf '\n=== SNMP listener count ===\n'

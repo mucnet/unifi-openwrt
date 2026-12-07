@@ -1,15 +1,21 @@
 # Optional LuCI package
 
 The core remains usable without LuCI. The small `luci-app-unifi-openwrt`
-package requires the core and LuCI base and contains only native JavaScript
-views, menu registration and a scoped rpcd ACL. It does not expose raw
-controller configuration or execute commands through the browser.
+package requires the core and LuCI base and contains native JavaScript
+views, menu registration and a narrowly scoped rpcd service. This service
+exposes only fixed read-only status, model catalogue, diagnostics and bounded
+log methods; it rejects browser-supplied commands and paths and does not
+expose raw controller configuration or adoption state.
 
 Install the matching core package first. Then install the local noarch APK
-with `apk add --allow-untrusted /tmp/luci-app-unifi-openwrt_0.1.0-r1_noarch.apk`.
+with `apk add --allow-untrusted /tmp/luci-app-unifi-openwrt_0.1.1-r1_noarch.apk`.
 Reload rpcd and sign in again if the menu does not appear. Open **Services →
 UniFi OpenWrt**. Status refreshes every ten seconds while the page is open;
-Settings controls local UCI values. Never enable Apply until the CLI preflight
+Settings controls local UCI values and obtains the model catalogue directly
+from the installed core. Diagnostics runs the existing read-only doctor and
+preflight and shows installed wireless packages (including wpad). Logs reads
+at most 100 matching lines or 16 KiB from OpenWrt's existing log buffer and
+does not create new persistent logs. Never enable Apply until the CLI preflight
 has been reviewed and the administrator has local recovery access.
 
 To build the standalone test APK run `sh tools/mkluci-apk.sh` with apk-tools

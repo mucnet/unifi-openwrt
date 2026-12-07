@@ -1,0 +1,51 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Fixed, read-only RPC methods. Never execute browser-supplied commands or
+# expose an arbitrary path, raw system_cfg, adoption state or credentials.
+case "$1" in
+list)
+	printf '%s\n' '{"status":{},"models":{},"diagnostics":{},"logs":{}}'
+	;;
+call)
+	. /usr/share/libubox/jshn.sh
+	case "$2" in
+	status)
+		json_init
+		if [ -s /var/run/unifi-openwrt.status.json ]; then
+			json_add_string status "$(cat /var/run/unifi-openwrt.status.json)"
+		else
+			json_add_string status ''
+		fi
+		json_dump
+		;;
+	models)
+		json_init
+		json_add_string text "$(/usr/bin/uow -models 2>/dev/null | head -c 16384)"
+		json_dump
+		;;
+	diagnostics)
+		json_init
+		json_add_string hardware "$(/usr/bin/uow -doctor 2>&1 | head -c 8192)"
+		if command -v apk >/dev/null 2>&1; then
+			packages=$(apk list --installed 2>/dev/null | grep -E '^(wpad|hostapd|usteer|tc|ip-bridge|snmpd|lldpd)' | head -n 30)
+		else
+			packages=$(opkg list-installed 2>/dev/null | grep -E '^(wpad|hostapd|usteer|tc|ip-bridge|snmpd|lldpd)' | head -n 30)
+		fi
+		json_add_string packages "$packages"
+		if [ -s /etc/unifi-openwrt/state/system_cfg.txt ]; then
+			json_add_string preview "$(/usr/bin/uow -validate /etc/unifi-openwrt/state/system_cfg.txt 2>&1 | head -c 8192)"
+		else
+			json_add_string preview 'No controller configuration received yet.'
+		fi
+		json_dump
+		;;
+	logs)
+		json_init
+		json_add_string text "$(logread 2>/dev/null | grep -E ' (uow|unifi-openwrt)(\[|:)' | tail -n 100 | head -c 16384)"
+		json_dump
+		;;
+	*) exit 1;;
+	esac
+	;;
+*) exit 1;;
+esac
