@@ -72,6 +72,9 @@ func main() {
 	flag.StringVar(&ledLocate, "led-locate", "all", "activity LEDs to flash during Locate: all, status (status LEDs only), or comma-separated sysfs names (local AP only)")
 	informEvery := flag.Duration("inform-every", 0, "inform at least this often (0 = the controller's interval, 10 s); 2s makes the panel's live bars move")
 	flag.BoolVar(&informTrace, "inform-trace", false, "log inform timing and HTTP status without packet contents")
+	flag.BoolVar(&planVerbose, "plan-verbose", false, "log individual provisioning changes (default summary only)")
+	backgroundScan := flag.Bool("background-scan", true, "periodic RF scans (controller-requested scans remain available)")
+	historyKeep := flag.Int("history-keep", 3, "number of historical controller configs retained on disk (0-20)")
 	modelCode := flag.String("model", "U7PG2", "UniFi model to be adopted as (see -models / -suggest)")
 	listModels := flag.Bool("models", false, "list the UniFi AP models and exit")
 	suggest := flag.Bool("suggest", false, "suggest the closest UniFi model for the AP (-ap) and exit")
@@ -86,12 +89,20 @@ func main() {
 	sshListen := flag.String("ssh-listen", ":2222", "fake device SSH (adoption only); empty = off")
 	dump := flag.String("dump", "", "write what the daemon reads from the AP to this file, with MAC and IP addresses, SSIDs and names replaced, and exit (to attach to a bug report; \"-\" = standard output)")
 	doctor := flag.Bool("doctor", false, "show read-only hardware capabilities and optional dependencies, then exit")
+	status := flag.Bool("status", false, "print local daemon runtime status without collecting hardware or disclosing secrets")
 	validate := flag.String("validate", "", "validate a saved system_cfg against this AP without applying it")
 	temperatures := flag.Bool("temperature", false, "print available temperature sensors as JSON, then exit")
 	ftOn := flag.Bool("ft-relay", true, "relay 802.11r key exchange and roam announcements between this AP and UniFi APs (daemon on the AP, kernel veth driver)")
 	ftVerbose := flag.Bool("ft-verbose", false, "log every relayed 802.11r frame and roam announcement")
 	maxErrors := flag.Int("max-errors", 0, "stop after this many bad answers in a row (0 = never: keep trying, up to a minute apart)")
 	flag.Parse()
+	device.HistoryKeep = max(0, min(*historyKeep, 20))
+	if *status {
+		if err := showRuntimeStatus(); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if h, _, err := net.SplitHostPort(*apAddr); err == nil {
 		apHost = h
 	}
@@ -232,6 +243,7 @@ func main() {
 		log.Fatal(err)
 	}
 	os.Chmod(*stateDir, 0o700)
+	device.PruneConfigHistory(*stateDir)
 	statePath := filepath.Join(*stateDir, "state.json")
 	st, found, err := device.Load(statePath)
 	if err != nil {
@@ -255,6 +267,11 @@ func main() {
 		S: st, Boot: time.Now(), StateDir: *stateDir,
 		Dev: inform.Device{MAC: mac, IP: myIP, Netmask: "255.255.255.0", Gateway: "192.168.1.1",
 			Hostname: *hostname, Model: profile.Model, ModelDisplay: profile.Display},
+	}
+	if *apAddr == "local" {
+		currentStatus = &runtimeStatus{PID: os.Getpid(), Running: true, Apply: *apply, Adopted: x.S.Adopted, Phase: "waiting"}
+		writeRuntimeStatus()
+		defer func() { currentStatus.Running = false; writeRuntimeStatus() }()
 	}
 	x.Unhandled, x.KnownSection = device.OpenLedger(filepath.Join(*stateDir, "unhandled.json")), translate.Handled
 	guestSession = x
@@ -439,6 +456,7 @@ func main() {
 	var clockChecked time.Time
 	acsChecked := time.Now()
 	lastFT := time.Now()
+	lastMemoryRetry := time.Now()
 	for {
 		cycleStart := time.Now()
 		if informTrace {
@@ -447,6 +465,16 @@ func main() {
 		cfgBefore := x.S.CfgVersion
 		liveInformURL.Store(x.S.InformURL)
 		next, ok := informOnce(x, client, statePath)
+		if currentStatus != nil {
+			currentStatus.Adopted = x.S.Adopted
+			if ok {
+				currentStatus.LastInform = time.Now().UTC()
+				currentStatus.InformErrors = 0
+			} else {
+				currentStatus.InformErrors++
+			}
+			writeRuntimeStatus()
+		}
 		informDuration := time.Since(cycleStart)
 		if ap != nil && time.Since(lastFT) >= 15*time.Second {
 			lastFT = time.Now()
@@ -466,6 +494,10 @@ func main() {
 				syncAP(ap, filepath.Join(*stateDir, "system_cfg.txt"), *apply, api, base, x.S.InformURL, x.S.Blocked)
 			}
 		}
+		if ap != nil && *apply && currentStatus != nil && currentStatus.Phase == "low-memory" && time.Since(lastMemoryRetry) >= time.Minute && !lowMemory() {
+			lastMemoryRetry = time.Now()
+			syncAP(ap, filepath.Join(*stateDir, "system_cfg.txt"), *apply, api, base, x.S.InformURL, x.S.Blocked)
+		}
 		if ok && !ledStarted {
 			ledStarted = true
 		}
@@ -474,14 +506,16 @@ func main() {
 				runAction(ap, x, a)
 			}
 		}
-		if ap != nil && x.S.CfgVersion != cfgBefore {
+		if ap != nil && (next.ConfigChanged || x.S.CfgVersion != cfgBefore) {
 			syncAP(ap, filepath.Join(*stateDir, "system_cfg.txt"), *apply, api, base, x.S.InformURL, x.S.Blocked)
 			lastBan = time.Time{} // a wifi reload drops hostapd's bans
 			scans.rrmSoon()       // ... and its neighbour lists
 		}
 		if ap != nil {
 			ledUpdate(ap, x)
-			scans.background(ap)
+			if *backgroundScan && (!ap.IsLocal() || !lowMemory()) {
+				scans.background(ap)
+			}
 		}
 		if ap != nil && len(x.S.Blocked) > 0 && time.Since(lastBan) >= openwrt.BanTime/3 {
 			if err := ap.EnforceBlocked(x.S.Blocked); err != nil {
@@ -606,6 +640,7 @@ func informWait(interval, elapsed time.Duration) time.Duration {
 }
 
 var informTrace bool
+var planVerbose bool
 
 // checkClock compares the AP's clock with the controller's (from the reply
 // just received) and repairs it when they are too far apart: see
@@ -805,17 +840,30 @@ func syncACLs(ap *openwrt.Client, r translate.Result, blocked []string) {
 // cancelled only if the radios come back, the controller can still be
 // reached (a daemon on the AP) and the console stays healthy.
 func syncAP(ap *openwrt.Client, cfgPath string, apply bool, api *unifiapi.Client, base unifiapi.Health, informURL string, blocked []string) {
+	provisionStatus("validating", 0)
+	if apply && ap.IsLocal() && lowMemory() {
+		provisionStatus("low-memory", 0)
+		log.Printf("PROVISIONING DEFERRED: less than 16 MiB available RAM")
+		return
+	}
 	// Independent SNMP remains available when WLAN provisioning is refused.
 	if applySNMP {
 		defer syncSNMP(ap, cfgPath)
 	}
 	r, err := plan(ap, cfgPath)
 	if err != nil {
+		provisionStatus("plan-error", 0)
 		log.Printf("plan: %v", err)
 		return
 	}
 	if r.Blocked != "" {
+		provisionStatus("blocked", 0)
 		log.Printf("PROVISIONING BLOCKED: %s", r.Blocked)
+		return
+	}
+	if apply && ap.IsLocal() && lowMemory() {
+		provisionStatus("low-memory", len(r.Ops))
+		log.Printf("PROVISIONING DEFERRED: less than 16 MiB available RAM")
 		return
 	}
 	syncUsers(ap, cfgPath, apply)
@@ -834,6 +882,7 @@ func syncAP(ap *openwrt.Client, cfgPath string, apply bool, api *unifiapi.Client
 	if old, err := os.ReadFile(refused); err == nil && sig != "" && string(old) == sig {
 		for _, op := range r.Ops {
 			if strings.HasPrefix(op.Key, "network.uow") {
+				provisionStatus("previously-refused", len(r.Ops))
 				log.Printf("PROVISIONING BLOCKED: previously refused network changes include WLAN VLAN dependencies")
 				return
 			}
@@ -849,11 +898,13 @@ func syncAP(ap *openwrt.Client, cfgPath string, apply bool, api *unifiapi.Client
 		mode = "applying"
 	}
 	infoLog.Printf("PLAN (%s): %d change(s)", mode, len(r.Ops))
-	for _, op := range r.Ops {
-		infoLog.Printf("  %s", op)
-	}
-	for _, n := range r.Notes {
-		infoLog.Printf("  note: %s", n)
+	if planVerbose {
+		for _, op := range r.Ops {
+			infoLog.Printf("  %s", op)
+		}
+		for _, n := range r.Notes {
+			infoLog.Printf("  note: %s", n)
+		}
 	}
 	if _, live := openwrt.LiveACL(r.Ops, r.ACLs); live && !apply {
 		log.Printf("  note: MAC lists only: would be applied without a Wi-Fi reload")
@@ -869,8 +920,14 @@ func syncAP(ap *openwrt.Client, cfgPath string, apply bool, api *unifiapi.Client
 		syncACLs(ap, r, blocked)
 	}
 	if !apply || len(r.Ops) == 0 {
+		if !apply {
+			provisionStatus("preview", len(r.Ops))
+		} else {
+			provisionStatus("in-sync", 0)
+		}
 		return
 	}
+	provisionStatus("applying", len(r.Ops))
 	ll := openwrt.LiveLists{ACLs: r.ACLs, Keep: blocked}
 	if up, _ := ap.WifiHealthy(); !up {
 		// a radio that is down already would fail the 2 s health check of a
@@ -879,6 +936,7 @@ func syncAP(ap *openwrt.Client, cfgPath string, apply bool, api *unifiapi.Client
 	}
 	id, how, err := ap.Apply(r.Ops, ll, 5*time.Minute)
 	if err != nil {
+		provisionStatus("apply-error", len(r.Ops))
 		log.Printf("APPLY FAILED (rollback armed if it got that far): %v", err)
 		if id != "" {
 			ap.RollbackNow(id)
@@ -945,6 +1003,7 @@ func syncAP(ap *openwrt.Client, cfgPath string, apply bool, api *unifiapi.Client
 		}
 	}
 	if !ok {
+		provisionStatus("rollback", len(r.Ops))
 		// A radio on "auto" whose channel selection failed: the daemon takes
 		// a channel for it now, before the rollback removes the evidence, and
 		// the same config is tried once more with that channel.
@@ -963,10 +1022,12 @@ func syncAP(ap *openwrt.Client, cfgPath string, apply bool, api *unifiapi.Client
 		return
 	}
 	if err := ap.Confirm(id); err != nil {
+		provisionStatus("confirm-error", len(r.Ops))
 		log.Printf("apply %s: confirm failed: %v (it will roll back in 5 min)", id, err)
 		return
 	}
 	log.Printf("apply %s: confirmed (%s)", id, why)
+	provisionStatus("confirmed", len(r.Ops))
 	// A live apply changed only the sections it touched: sync the rest too
 	// while an earlier sync is still owed.
 	if how != "live" || !aclsSynced {
@@ -1689,7 +1750,7 @@ func syncSNMP(ap *openwrt.Client, cfgPath string) {
 	}
 	cfg := translate.ParseCfg(string(b))
 	var conf string
-	if applySNMP && cfg["snmp.status"] == "enabled" {
+	if cfg["snmp.status"] == "enabled" {
 		snap, readErr := ap.Collect()
 		if readErr != nil {
 			log.Printf("SNMP: cannot read management address: %v", readErr)
@@ -1701,9 +1762,7 @@ func syncSNMP(ap *openwrt.Client, cfgPath string) {
 	}
 	if err != nil {
 		log.Printf("SNMP: %v", err)
-		if applySNMP {
-			_, _ = ap.SyncSNMP("")
-		}
+		_, _ = ap.SyncSNMP("")
 		return
 	}
 	if snmpTemperature && ap.IsLocal() {

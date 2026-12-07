@@ -1,5 +1,10 @@
 # Hardware acceptance: lab-r6
 
+For r9 and newer, use `tools/update-evaluate.sh /tmp/package.apk SHA256`
+on the AP after copying the script and the package over. It stops the daemon,
+disables provisioning, verifies the package checksum and reports bounded,
+non-secret diagnostics. Invoke with no arguments for evaluation only.
+
 Test on an isolated AP with wired management and local recovery access. Back up the configuration and retain the previous APK. Do not factory-reset or forget an adopted AP to upgrade. Never publish raw state files, passwords, SNMP credentials or MAC/IP inventories.
 
 ## Install and baseline

@@ -112,9 +112,11 @@ export pkgname="'$pkg'"'
 { echo '#!/bin/sh'; echo '[ "${IPKG_NO_SCRIPT}" = "1" ] && exit 0'; echo "$hdr"
   echo add_group_and_user; echo default_postinst; mkblock postinst; } > "$work/post-install"
 { echo '#!/bin/sh'; echo 'export PKG_UPGRADE=1'; sed 1d "$work/post-install"; } > "$work/post-upgrade"
+{ echo '#!/bin/sh'; echo '[ "${IPKG_NO_SCRIPT}" = "1" ] && exit 0'; mkblock preinst; } > "$work/pre-install"
+cp "$work/pre-install" "$work/pre-upgrade"
 { echo '#!/bin/sh'; echo "$hdr"; echo default_prerm; } > "$work/pre-deinstall"
 { echo '#!/bin/sh'; mkblock postrm; } > "$work/post-deinstall"
-for s in post-install post-upgrade pre-deinstall post-deinstall; do sh -n "$work/$s" || die "bad $s script"; done
+for s in pre-install pre-upgrade post-install post-upgrade pre-deinstall post-deinstall; do sh -n "$work/$s" || die "bad $s script"; done
 
 # the data tree shared by every arch (the binary is added per arch)
 r=$work/root
@@ -153,6 +155,8 @@ for arch; do
 		--info "origin:$pkg" \
 		--info "depends:hostapd-utils kmod-nft-bridge kmod-veth iw nftables" \
 		--script "post-install:$work/post-install" \
+		--script "pre-install:$work/pre-install" \
+		--script "pre-upgrade:$work/pre-upgrade" \
 		--script "post-upgrade:$work/post-upgrade" \
 		--script "pre-deinstall:$work/pre-deinstall" \
 		--script "post-deinstall:$work/post-deinstall" \

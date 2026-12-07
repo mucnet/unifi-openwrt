@@ -8,7 +8,7 @@ config unifi 'main'
 	# name reported before the controller names the device (default: the system hostname)
 	#option hostname 'OpenWrt'
 	# 1 = apply the controller's settings (0 = log the plan only)
-	option apply '1'
+	option apply '0'
 	# Optional: apply only controller SNMP settings even in log-only mode,
 	# binding the agent to the management IPv4 address.
 	option apply_snmp '0'
@@ -29,6 +29,12 @@ config unifi 'main'
 	option inform_every '10'
 	# Temporary diagnostic: log successful inform timing and HTTP status.
 	option inform_trace '0'
+	# Keep at most this many historical controller configs on flash (0-20).
+	option history_keep '3'
+	# Detailed per-operation provisioning logs are optional.
+	option plan_verbose '0'
+	# Optional background RF scans; on-demand controller scans still work.
+	option background_scan '1'
 	# idle LED effect instead of steady blue: 'rainbow' (APs with RGB LED rings,
 	# e.g. the OnHub); empty = blue, like the UniFi model
 	option led_idle ''

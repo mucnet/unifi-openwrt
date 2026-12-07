@@ -752,6 +752,28 @@ not unmanaged hardware-controlled lights or remote APs.
 UCI `led_idle 'rainbow'` replaces steady blue with a slow colour cycle on RGB
 LED rings. Empty (the default) behaves like the UniFi model.
 
+## Resource and upgrade safeguards
+
+New installations default to `apply=0`. Package pre-install/pre-upgrade
+hooks disable provisioning before replacing an existing binary, stop the
+daemon and refuse an outstanding unconfirmed rollback. The standalone
+update/evaluate script also checks the package checksum and makes a private
+configuration backup. Adoption state is preserved. Re-enable applying only
+after a successful preview and review.
+
+`uow -status` is a read-only JSON view of the local daemon's runtime phase,
+last successful inform, consecutive errors and proposed operation count.
+It uses a small `/var/run` file, never the flash or controller secrets.
+`history_keep` retains three changed configurations by default (0-20,
+also capped at 256 KiB for historical copies; current config is preserved);
+identical controller configs do not generate additional history files or
+rewrite the current config. If atomic config replacement fails, the new
+controller version is not acknowledged. `plan_verbose=0` keeps ordinary
+logs compact; diagnostic previews are still available. Background RF
+scans can be turned off via `background_scan=0`; they are skipped when the
+local kernel reports less than 16 MiB available RAM. Local provisioning is
+also deferred below that threshold. The core requires no LuCI installation.
+
 ## Mesh (wireless uplink)
 
 An AP adopted with UCI `mesh_uplink '1'` joins the site's UniFi mesh as a

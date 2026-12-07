@@ -92,6 +92,30 @@ define Package/unifi-openwrt/install
 	$(INSTALL_CONF) $(PKG_BUILD_DIR)/packaging/files/etc/config/unifi-openwrt $(1)/etc/config/
 endef
 
+# Before replacing a running binary, persist monitoring-only mode and stop
+# the daemon. A failed/interrupted upgrade must not re-enable provisioning.
+define Package/unifi-openwrt/preinst
+#!/bin/sh
+[ -z "$${IPKG_INSTROOT}" ] || exit 0
+[ -f /etc/config/unifi-openwrt ] || exit 0
+for f in /tmp/unifi-rollback-*.sh; do
+	[ -f "$$f" ] || continue
+	id=$${f#/tmp/unifi-rollback-}; id=$${id%.sh}
+	[ -f "/tmp/unifi-ok-$$id" ] || { echo 'unifi-openwrt: provisioning rollback pending; retry after it finishes' >&2; exit 1; }
+done
+uci set unifi-openwrt.main.apply=0 || exit 1
+uci commit unifi-openwrt || exit 1
+if [ -x /etc/init.d/unifi-openwrt ]; then
+	/etc/init.d/unifi-openwrt stop || true
+fi
+for i in 1 2 3 4 5; do
+	pidof uow >/dev/null 2>&1 || exit 0
+	sleep 1
+done
+echo 'unifi-openwrt: daemon still running; stop it and retry upgrade' >&2
+exit 1
+endef
+
 # Runs after OpenWrt's default_postinst (which enables the init script at
 # boot and starts it; with option enabled '0', the default, start does
 # nothing). tools/mkapk.sh copies this block into its packages, so keep it

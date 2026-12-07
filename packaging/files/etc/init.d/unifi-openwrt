@@ -15,7 +15,7 @@ start_service() {
 	config_get model main model 'U7PG2'
 	config_get inform_url main inform_url 'http://192.168.1.1:8080/inform'
 	config_get hostname main hostname "$(uci -q get system.@system[0].hostname)"
-	config_get_bool apply main apply 1
+	config_get_bool apply main apply 0
 	local apply_snmp
 	config_get_bool apply_snmp main apply_snmp 0
 	local snmp_temperature
@@ -29,6 +29,10 @@ start_service() {
 	config_get inform_every main inform_every 10
 	local inform_trace
 	config_get_bool inform_trace main inform_trace 0
+	local history_keep plan_verbose background_scan
+	config_get history_keep main history_keep 3
+	config_get_bool plan_verbose main plan_verbose 0
+	config_get_bool background_scan main background_scan 1
 	config_get led_idle main led_idle ''
 	local led_mapping
 	config_get led_mapping main led_mapping ''
@@ -56,6 +60,9 @@ start_service() {
 	[ "$hw_caps" != 0 ] && procd_append_param command -hw-caps "$hw_caps"
 	[ "$inform_every" != 0 ] && procd_append_param command -inform-every "${inform_every}s"
 	[ "$inform_trace" = 1 ] && procd_append_param command -inform-trace
+	procd_append_param command -history-keep "$history_keep"
+	[ "$plan_verbose" = 1 ] && procd_append_param command -plan-verbose
+	[ "$background_scan" = 0 ] && procd_append_param command -background-scan=false
 	[ -n "$led_idle" ] && procd_append_param command -led-idle "$led_idle"
 	[ -n "$led_mapping" ] && procd_append_param command -led-mapping "$led_mapping"
 	[ -n "$led_blackout" ] && procd_append_param command -led-blackout "$led_blackout"
@@ -79,10 +86,11 @@ start_service() {
 	# SNMP as the UniFi configures it (the daemon writes the config)
 	if { [ "$apply_snmp" = 1 ] || [ "$apply" = 1 ]; } &&
 	   [ -s /etc/unifi-openwrt/snmpd.conf ] && [ -x /usr/sbin/snmpd ] &&
-	   { [ "$apply_snmp" != 1 ] || grep -Eq '^agentaddress udp:[0-9.]+:161$' /etc/unifi-openwrt/snmpd.conf; }; then
+	   grep -Eq '^agentaddress udp:[0-9.]+:161$' /etc/unifi-openwrt/snmpd.conf; then
 		mkdir -p /var/lib/snmp
 		procd_open_instance snmp
 		procd_set_param command /usr/sbin/snmpd -f -C -Lsd -c /etc/unifi-openwrt/snmpd.conf
+		procd_set_param env MIBS=
 		procd_set_param respawn 3600 5 0
 		procd_close_instance
 	fi
