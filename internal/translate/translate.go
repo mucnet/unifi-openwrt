@@ -87,6 +87,7 @@ func mask(v string, secret bool) string {
 
 // Result is the plan plus what was deliberately not translated.
 type Result struct {
+	Blocked   string // unsafe or ambiguous controller configuration; no ops
 	Ops       []Op
 	Notes     []string   // decisions and clamps worth reading
 	Skipped   []string   // system_cfg sections not handled (yet)
@@ -119,9 +120,12 @@ func Handled(section string) bool { return handled[section] }
 
 // Features is what the AP's software supports (see openwrt.Client.Features).
 type Features struct {
-	APAddr     string // address the daemon reaches the AP on (static IPs must keep it)
-	UplinkPort string // explicit uplink port (-uplink-port) for tagged VLAN bridges; empty = first br-lan port
-	K, V, R    bool
+	LegacyVLANPaths         map[string]string // confirmed tagged CPU/uplink paths on a legacy switch
+	LegacySwitch            string
+	LegacyCPU, LegacyUplink int
+	APAddr                  string // address the daemon reaches the AP on (static IPs must keep it)
+	UplinkPort              string // explicit uplink port (-uplink-port) for tagged VLAN bridges; empty = first br-lan port
+	K, V, R                 bool
 	// Phys: the radio names we report to the controller and their band
 	// ("wifi0" -> "2g"). When set, system_cfg radios with other names are
 	// ignored (the controller can remember radios that do not exist).
@@ -155,6 +159,11 @@ type Features struct {
 // the AP cannot honour are clamped (left off) and noted.
 func Plan(cfg Cfg, cur UCI, f Features) Result {
 	var r Result
+	if reason := validateVLANPlan(cfg, cur, f); reason != "" {
+		r.Blocked = reason
+		r.Notes = append(r.Notes, reason)
+		return r
+	}
 	radios := apRadios(cur) // band -> uci radio section
 	phyBand := map[string]string{}
 
@@ -435,7 +444,7 @@ func Plan(cfg Cfg, cur UCI, f Features) Result {
 
 	r.Ops = append(r.Ops, planSystem(cfg, cur, &r)...)
 	r.Ops = append(r.Ops, planNetwork(cfg, cur, f.APAddr, &r)...)
-	r.Ops = append(r.Ops, planVLAN(cfg, cur, f.UplinkPort, &r)...)
+	r.Ops = append(r.Ops, planVLANPaths(cfg, cur, f.UplinkPort, f.LegacyVLANPaths, &r)...)
 
 	seen := map[string]bool{}
 	for k := range cfg {

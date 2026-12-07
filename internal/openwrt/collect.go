@@ -260,6 +260,8 @@ type Port struct {
 	SwitchMACs       []string // learned addresses; age and VLAN are not exported by all drivers
 	SwitchVLAN       int      // sole untagged VLAN, zero if ambiguous
 	SwitchCPU        []string // Linux interfaces facing the hardware switch
+	SwitchCPUPort    int      // hardware port number when there is exactly one CPU port
+	SwitchTrunkVLANs []int    // VLANs tagged on both this jack and the sole CPU port
 }
 
 // sortVAPs puts a radio's AP interfaces before its uplink (client)

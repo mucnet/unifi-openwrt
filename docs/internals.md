@@ -412,7 +412,12 @@ Wired addresses are reported only with a known uplink and on ports with a
 single untagged VLAN; the ARL does not reliably supply VLAN or age.
 LLDP on the shared CPU interface can be matched to a jack when the
 neighbour chassis MAC is learned unambiguously there. This is read-only
-monitoring, not legacy switch configuration or VLAN provisioning.
+monitoring. For tagged WLAN provisioning on legacy switches, the planner
+uses only VLANs already tagged on both the identified gateway uplink and
+the sole CPU port. It uses the CPU device's single-tagged VLAN interface
+instead of nesting VLANs on the management interface. Missing or
+ambiguous VLAN memberships block provisioning. The switch itself is
+not reconfigured by this path.
 
 `if_table[0]` (`eth0`, with `num_port`) and `port_table` (port 1 = the
 uplink port, then the others: `media`, `speed`, `full_duplex`, `up`,

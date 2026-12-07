@@ -71,3 +71,46 @@ func TestVLANUplinkPort(t *testing.T) {
 		t.Fatalf("vlan port = %q, want %q", got, "wan.77")
 	}
 }
+
+func TestLegacyVLANPreflight(t *testing.T) {
+	cfg := Cfg{
+		"wireless.1.devname":      "wifi0ap0",
+		"wireless.1.ssid":         "test",
+		"bridge.2.devname":        "br0.77",
+		"bridge.2.port.1.devname": "wifi0ap0",
+	}
+	cur := UCI{"network.switch0": "switch", "network.d": "device", "network.d.name": "br-lan", "network.d.ports": "eth0.1"}
+	if r := Plan(cfg, cur, Features{}); r.Blocked == "" || len(r.Ops) != 0 {
+		t.Fatal("unconfirmed legacy trunk accepted")
+	}
+	f := Features{LegacyVLANPaths: map[string]string{"77": "eth0.77"}, LegacySwitch: "switch0", LegacyCPU: 0, LegacyUplink: 1}
+	if r := Plan(cfg, cur, f); r.Blocked == "" {
+		t.Fatal("live-only trunk accepted")
+	}
+	cur["network.v"] = "switch_vlan"
+	cur["network.v.device"] = "switch0"
+	cur["network.v.vlan"] = "2"
+	cur["network.v.vid"] = "77"
+	cur["network.v.ports"] = "0t 1t"
+	r := Plan(cfg, cur, f)
+	if r.Blocked != "" {
+		t.Fatal(r.Blocked)
+	}
+	found := false
+	for _, op := range r.Ops {
+		if op.Key == "network.uowvlan77.ports" {
+			found = len(op.List) == 1 && op.List[0] == "eth0.77"
+		}
+		if op.Key == "network.switch0" {
+			t.Fatal("existing switch changed")
+		}
+	}
+	if !found {
+		t.Fatal("did not use confirmed CPU VLAN device")
+	}
+	cfg["bridge.1.devname"] = "br0"
+	cfg["bridge.1.port.1.devname"] = "wifi0ap0"
+	if r := Plan(cfg, cur, f); r.Blocked == "" || len(r.Ops) != 0 {
+		t.Fatal("conflicting tagged and untagged membership accepted")
+	}
+}

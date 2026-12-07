@@ -45,10 +45,12 @@ func withLegacySwitches(native []Port, secs *secMap) []Port {
 		b := boards[name]
 		r := parseSwitchReading(secs.get("swconfig " + name))
 		var cpu []string
+		var cpuNums []int
 		var external []switchBoardPort
 		for _, p := range b.Ports {
 			if p.Device != "" {
 				cpu = append(cpu, p.Device)
+				cpuNums = append(cpuNums, p.Num)
 			} else if p.Role == "lan" || p.Role == "wan" {
 				external = append(external, p)
 			}
@@ -78,6 +80,19 @@ func withLegacySwitches(native []Port, secs *secMap) []Port {
 			}
 			used[bport.Num] = true
 			p.Switch, p.SwitchPort, p.SwitchCPU = name, bport.Num, cpu
+			if len(cpuNums) == 1 {
+				p.SwitchCPUPort = cpuNums[0]
+				for _, v := range r.vlans[bport.Num] {
+					if v >= 0 {
+						continue
+					}
+					for _, c := range r.vlans[cpuNums[0]] {
+						if c == v {
+							p.SwitchTrunkVLANs = append(p.SwitchTrunkVLANs, -v)
+						}
+					}
+				}
+			}
 			p.Name = bport.Role
 			if bport.Index > 0 {
 				p.Name += strconv.Itoa(bport.Index)

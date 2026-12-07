@@ -161,3 +161,15 @@ func TestLegacySwitchSharedLLDP(t *testing.T) {
 		t.Fatalf("shared-interface LLDP = %+v", rows)
 	}
 }
+
+func TestLegacyTrunkDiscovery(t *testing.T) {
+	data := strings.Replace(legacySwitchFixture, "=== lldp", "VLAN 77:\n vid: 77\n ports: 0t 1t\nVLAN 88:\n vid: 88\n ports: 0t 2t\n=== lldp", 1)
+	s, err := Parse([]byte(data), time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := s.gatewayPort()
+	if p == nil || p.Name != "wan" || len(p.SwitchTrunkVLANs) != 1 || p.SwitchTrunkVLANs[0] != 77 {
+		t.Fatalf("trunk = %+v", p)
+	}
+}

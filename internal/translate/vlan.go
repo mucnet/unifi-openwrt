@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -58,6 +59,10 @@ func vlanNetworks(cfg Cfg) (map[string]string, []string) {
 
 // planVLAN creates or removes the per-VLAN bridge and interface.
 func planVLAN(cfg Cfg, cur UCI, uplinkPort string, r *Result) []Op {
+	return planVLANPaths(cfg, cur, uplinkPort, nil, r)
+}
+
+func planVLANPaths(cfg Cfg, cur UCI, uplinkPort string, paths map[string]string, r *Result) []Op {
 	_, ids := vlanNetworks(cfg)
 	// the cable port: explicit -uplink-port when set, else the first port of br-lan
 	port := uplinkPort
@@ -74,7 +79,11 @@ func planVLAN(cfg Cfg, cur UCI, uplinkPort string, r *Result) []Op {
 	var ops []Op
 	want := map[string]bool{}
 	for _, id := range ids {
-		if port == "" {
+		parent := paths[id]
+		if parent == "" && port != "" {
+			parent = port + "." + id
+		}
+		if parent == "" {
 			r.Notes = append(r.Notes, fmt.Sprintf("vlan %s: no br-lan port found in the network config: not set up", id))
 			continue
 		}
@@ -82,14 +91,14 @@ func planVLAN(cfg Cfg, cur UCI, uplinkPort string, r *Result) []Op {
 		want[dev], want[ifc] = true, true
 		if cur[dev] != "device" {
 			ops = append(ops, Op{Key: dev, Value: "device"})
-			r.Notes = append(r.Notes, fmt.Sprintf("vlan %s: bridge br-uow%s over %s.%s, no address on the AP", id, id, port, id))
+			r.Notes = append(r.Notes, fmt.Sprintf("vlan %s: bridge br-uow%s over %s, no address on the AP", id, id, parent))
 		}
 		for _, kv := range [][2]string{{"name", "br-uow" + id}, {"type", "bridge"}} {
 			if cur[dev+"."+kv[0]] != kv[1] {
 				ops = append(ops, Op{Key: dev + "." + kv[0], Value: kv[1], Old: cur[dev+"."+kv[0]]})
 			}
 		}
-		if p := port + "." + id; strings.ReplaceAll(cur[dev+".ports"], "'", "") != p {
+		if p := parent; strings.ReplaceAll(cur[dev+".ports"], "'", "") != p {
 			ops = append(ops, Op{Key: dev + ".ports", List: []string{p}, Old: cur[dev+".ports"]})
 		}
 		if cur[ifc] != "interface" {
@@ -117,4 +126,97 @@ func planVLAN(cfg Cfg, cur UCI, uplinkPort string, r *Result) []Op {
 		ops = append(ops, Op{Del: true, Key: k, Old: cur[k]})
 	}
 	return ops
+}
+
+// validateVLANPlan refuses ambiguous VAP membership and tagged VLANs on
+// legacy switches without a confirmed hardware trunk. Do not silently use
+// the management LAN or a nested VLAN as a fallback.
+func validateVLANPlan(cfg Cfg, cur UCI, f Features) string {
+	vaps := map[string]bool{}
+	for _, n := range indices(cfg, "wireless") {
+		w := "wireless." + n + "."
+		if cfg[w+"usage"] == "uplink" || cfg[w+"vwire"] == "enabled" || cfg[w+"vport"] == "enabled" {
+			continue
+		}
+		if d := cfg[w+"devname"]; d != "" {
+			vaps[d] = true
+		}
+	}
+	membership := map[string]string{}
+	for _, n := range indices(cfg, "bridge") {
+		b := "bridge." + n
+		name := cfg[b+".devname"]
+		if name == "" {
+			continue
+		}
+		vid := "untagged"
+		invalid := false
+		if m := vlanBridge.FindStringSubmatch(name); m != nil {
+			v, err := strconv.Atoi(m[1])
+			if err != nil || v < 1 || v > 4094 {
+				invalid = true
+			}
+			vid = strconv.Itoa(v)
+		}
+		for _, p := range indices(cfg, b+".port") {
+			d := cfg[b+".port."+p+".devname"]
+			if !vaps[d] {
+				continue
+			}
+			if invalid {
+				return "VLAN: invalid bridge VLAN ID"
+			}
+			if prev, ok := membership[d]; ok && prev != vid {
+				return "VLAN: a wireless interface name has conflicting bridge memberships; provisioning blocked"
+			}
+			membership[d] = vid
+		}
+	}
+	_, ids := vlanNetworks(cfg)
+	legacy := f.LegacyVLANPaths != nil
+	for k, v := range cur {
+		if strings.HasPrefix(k, "network.") && (v == "switch" || v == "switch_vlan") {
+			legacy = true
+		}
+	}
+	if legacy {
+		for _, id := range ids {
+			if f.LegacyVLANPaths[id] == "" || !persistentTrunk(cur, f, id) {
+				return "VLAN: tagged CPU/uplink path not confirmed on legacy switch for VLAN " + id + "; provisioning blocked"
+			}
+		}
+	}
+	return ""
+}
+
+// A live-only switch change would disappear on network reload. Require a
+// matching persistent VLAN entry as well as the independently observed trunk.
+func persistentTrunk(cur UCI, f Features, id string) bool {
+	if f.LegacySwitch == "" || f.LegacyCPU == f.LegacyUplink {
+		return false
+	}
+	matches := 0
+	for k, v := range cur {
+		if !strings.HasPrefix(k, "network.") || v != "switch_vlan" || cur[k+".device"] != f.LegacySwitch {
+			continue
+		}
+		vid := cur[k+".vid"]
+		if vid == "" {
+			vid = cur[k+".vlan"]
+		}
+		if vid != id {
+			continue
+		}
+		ports := strings.Fields(strings.ReplaceAll(cur[k+".ports"], "'", ""))
+		cpu, uplink := false, false
+		for _, p := range ports {
+			cpu = cpu || p == strconv.Itoa(f.LegacyCPU)+"t"
+			uplink = uplink || p == strconv.Itoa(f.LegacyUplink)+"t"
+		}
+		if !cpu || !uplink {
+			return false
+		}
+		matches++
+	}
+	return matches == 1
 }

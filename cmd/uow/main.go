@@ -85,6 +85,7 @@ func main() {
 	sshListen := flag.String("ssh-listen", ":2222", "fake device SSH (adoption only); empty = off")
 	dump := flag.String("dump", "", "write what the daemon reads from the AP to this file, with MAC and IP addresses, SSIDs and names replaced, and exit (to attach to a bug report; \"-\" = standard output)")
 	doctor := flag.Bool("doctor", false, "show read-only hardware capabilities and optional dependencies, then exit")
+	validate := flag.String("validate", "", "validate a saved system_cfg against this AP without applying it")
 	temperatures := flag.Bool("temperature", false, "print available temperature sensors as JSON, then exit")
 	ftOn := flag.Bool("ft-relay", true, "relay 802.11r key exchange and roam announcements between this AP and UniFi APs (daemon on the AP, kernel veth driver)")
 	ftVerbose := flag.Bool("ft-verbose", false, "log every relayed 802.11r frame and roam announcement")
@@ -113,6 +114,23 @@ func main() {
 			log.Fatalf("doctor: %v", err)
 		}
 		fmt.Print(report)
+		return
+	}
+	if *validate != "" {
+		addr := *apAddr
+		if addr == "" {
+			addr = "local"
+		}
+		cl := openwrt.NewClient(openwrt.Target{Addr: addr, User: *apUser, KeyFile: *apKey, KnownHosts: *apKH})
+		defer cl.Close()
+		result, err := plan(cl, *validate)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if result.Blocked != "" {
+			log.Fatalf("Provisioning blocked: %s", result.Blocked)
+		}
+		fmt.Printf("Provisioning preflight passed: %d proposed changes; no changes made.\n", len(result.Ops))
 		return
 	}
 	if *temperatures {
@@ -781,18 +799,26 @@ func syncACLs(ap *openwrt.Client, r translate.Result, blocked []string) {
 // cancelled only if the radios come back, the controller can still be
 // reached (a daemon on the AP) and the console stays healthy.
 func syncAP(ap *openwrt.Client, cfgPath string, apply bool, api *unifiapi.Client, base unifiapi.Health, informURL string, blocked []string) {
-	syncUsers(ap, cfgPath, apply)
-	defer syncGuest(ap, cfgPath, apply)
-	defer syncSteering(ap, cfgPath, apply)
-	defer syncLimits(ap, cfgPath, apply)
-	defer syncMesh(ap, cfgPath, apply)
-	if apply || applySNMP {
+	// Independent SNMP remains available when WLAN provisioning is refused.
+	if applySNMP {
 		defer syncSNMP(ap, cfgPath)
 	}
 	r, err := plan(ap, cfgPath)
 	if err != nil {
 		log.Printf("plan: %v", err)
 		return
+	}
+	if r.Blocked != "" {
+		log.Printf("PROVISIONING BLOCKED: %s", r.Blocked)
+		return
+	}
+	syncUsers(ap, cfgPath, apply)
+	defer syncGuest(ap, cfgPath, apply)
+	defer syncSteering(ap, cfgPath, apply)
+	defer syncLimits(ap, cfgPath, apply)
+	defer syncMesh(ap, cfgPath, apply)
+	if apply && !applySNMP {
+		defer syncSNMP(ap, cfgPath)
 	}
 	// IP settings that cut the AP off from the controller last time are
 	// not tried again: every later change (a new WLAN) would take the AP

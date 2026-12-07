@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -523,6 +524,14 @@ func (cl *Client) Features() translate.Features {
 	f := translate.Features{K: has["11k"], V: has["11v"], R: has["11r"]}
 	if snap, err := cl.Collect(); err == nil {
 		f.Phys, f.Sections, f.TxPower = snap.RadioNames(), snap.RadioSections(), snap.RadioTxPower()
+		if p := snap.gatewayPort(); p != nil && p.Switch != "" && len(p.SwitchCPU) == 1 {
+			f.LegacyVLANPaths = map[string]string{}
+			f.LegacySwitch, f.LegacyCPU, f.LegacyUplink = p.Switch, p.SwitchCPUPort, p.SwitchPort
+			for _, vid := range p.SwitchTrunkVLANs {
+				id := strconv.Itoa(vid)
+				f.LegacyVLANPaths[id] = p.SwitchCPU[0] + "." + id
+			}
+		}
 	}
 	return f
 }
