@@ -292,7 +292,7 @@ A requested feature the AP lacks is left off and noted ("clamped").
 | `netconf`, `dhcpc`, `route`, `resolv` (management IP) | `network.lan` `proto dhcp` or `static` (`ipaddr`, `netmask`, `gateway`, `dns`). A static address other than the one the daemon reaches the AP on is refused |
 | `users.N` (site Device SSH Authentication, sha512-crypt) | extra uid-0 logins in `/etc/passwd` / `/etc/shadow`; only accounts listed in `/etc/unifi-openwrt/users` are touched, never root or system accounts |
 | `syslog.remote.*` | Plain: `logd` with `log_ip` / `log_port` / `log_proto`; encrypted: The daemon forwards itself ([Encrypted remote syslog](#encrypted-remote-syslog)) |
-| `snmp.*` (`version`, `community`, `user.N`) | `/etc/unifi-openwrt/snmpd.conf` (mode 600) and an snmpd procd instance while it exists. The default `snmpd-nossl` lacks SSL; feeds offering `snmpd-ssl` may support SNMPv3 auth/priv (requires live verification). `apply_snmp=1` opts into SNMP provisioning in log-only mode, binding the agent to the management IPv4 address and refusing missing/default communities. |
+| `snmp.*` (`version`, `community`, `user.N`) | `/etc/unifi-openwrt/snmpd.conf` (mode 600) and an snmpd procd instance while it exists. The default `snmpd-nossl` lacks SSL; feeds offering `snmpd-ssl` may support SNMPv3 auth/priv (requires live verification). `apply_snmp=1` opts into SNMP provisioning in log-only mode, binding the agent to the management IPv4 address and requiring an explicit community for v1/v2c. An explicitly configured public community is accepted but should be restricted to a trusted monitoring network. |
 | `ledbar.*` | LED colour and brightness ([Status LED](#status-led)) |
 
 Radios the controller remembers but the AP does not report are ignored (the

@@ -23,8 +23,8 @@ import (
 const SNMPConf = "/etc/unifi-openwrt/snmpd.conf"
 
 // SNMPConfigBound is the explicit independent-provisioning mode. It listens
-// only on the discovered management IPv4 address and refuses default or
-// missing v1/v2c credentials.
+// only on the discovered management IPv4 address and refuses missing
+// v1/v2c credentials. An explicitly configured public community is allowed.
 func SNMPConfigBound(cfg map[string]string, addr string) (string, error) {
 	if cfg["snmp.status"] != "enabled" {
 		return "", nil
@@ -34,8 +34,8 @@ func SNMPConfigBound(cfg map[string]string, addr string) (string, error) {
 		return "", fmt.Errorf("SNMP management IPv4 address unavailable")
 	}
 	v := cfg["snmp.version"]
-	if (v == "" || v == "1_2c" || v == "all") && (cfg["snmp.community"] == "" || strings.EqualFold(cfg["snmp.community"], "public")) {
-		return "", fmt.Errorf("SNMP requires an explicit non-default community")
+	if (v == "" || v == "1_2c" || v == "all") && cfg["snmp.community"] == "" {
+		return "", fmt.Errorf("SNMP community missing from controller configuration")
 	}
 	conf, err := SNMPConfig(cfg)
 	if err != nil || conf == "" {
