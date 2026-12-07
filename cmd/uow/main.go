@@ -67,6 +67,7 @@ func main() {
 	flag.StringVar(&portalListen, "portal-listen", "", "guest portal redirect endpoint (UniFi APs: :8882); empty = off")
 	flag.StringVar(&ledIdle, "led-idle", "", "idle LED effect instead of steady blue: \"rainbow\" (RGB LED rings, daemon on the AP); empty = blue like the UniFi model")
 	flag.StringVar(&ledMapping, "led-mapping", "", "comma-separated LED sysfs names for status and Locate; empty = automatic")
+	flag.StringVar(&ledBlackout, "led-blackout", "", "activity LEDs to turn off with the UniFi LED setting: all or comma-separated sysfs names (local AP only)")
 	informEvery := flag.Duration("inform-every", 0, "inform at least this often (0 = the controller's interval, 10 s); 2s makes the panel's live bars move")
 	modelCode := flag.String("model", "U7PG2", "UniFi model to be adopted as (see -models / -suggest)")
 	listModels := flag.Bool("models", false, "list the UniFi AP models and exit")
@@ -330,6 +331,20 @@ func main() {
 	x.RestoreFromMgmtCfg()
 	ledCfgPath = filepath.Join(*stateDir, "system_cfg.txt")
 	if ap != nil {
+		if ap.IsLocal() {
+			activityLEDs, err = openwrt.NewLEDActivity(*stateDir)
+			if err != nil {
+				log.Printf("LED activity: %v", err)
+			} else {
+				defer func() {
+					if err := activityLEDs.Restore(); err != nil {
+						log.Printf("LED activity restore: %v", err)
+					}
+				}()
+			}
+		} else if ledBlackout != "" {
+			log.Printf("LED activity blackout requires a local AP")
+		}
 		ledUpdate(ap, x) // flashing white until the controller answers
 	}
 	if ap != nil && *apply && *ftOn && *apAddr == "local" {
@@ -1468,13 +1483,32 @@ func ledWanted(x *device.Session) openwrt.LEDState {
 
 // ledIdle: -led-idle; ledRainbow: the running idle effect.
 var (
-	ledIdle    string
-	ledMapping string
-	ledRainbow *openwrt.Rainbow
+	ledIdle      string
+	ledMapping   string
+	ledBlackout  string
+	activityLEDs *openwrt.LEDActivity
+	activityOff  *bool
+	ledRainbow   *openwrt.Rainbow
 )
 
 func ledUpdate(ap *openwrt.Client, x *device.Session) {
 	w := ledWanted(x)
+	if activityLEDs != nil {
+		b, _ := os.ReadFile(ledCfgPath)
+		off := ledStarted && x.S.Adopted && (!x.S.LED || translate.ParseCfg(string(b))["ledbar.status"] == "disabled")
+		if activityOff == nil || *activityOff != off {
+			var err error
+			if off && ledBlackout != "" {
+				err = activityLEDs.Blackout(ledBlackout, ledMapping)
+			} else {
+				err = activityLEDs.Restore()
+			}
+			if err != nil {
+				log.Printf("LED activity: %v", err)
+			}
+			activityOff = &off
+		}
+	}
 	if ledShown != nil && *ledShown == w {
 		return
 	}

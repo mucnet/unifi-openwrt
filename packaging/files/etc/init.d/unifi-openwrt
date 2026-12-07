@@ -26,6 +26,8 @@ start_service() {
 	config_get led_idle main led_idle ''
 	local led_mapping
 	config_get led_mapping main led_mapping ''
+	local led_blackout
+	config_get led_blackout main led_blackout ''
 	config_get uplink_port main uplink_port ''
 	local ft_relay ft_verbose
 	config_get_bool ft_relay main ft_relay 1
@@ -45,6 +47,7 @@ start_service() {
 	[ "$inform_every" != 0 ] && procd_append_param command -inform-every "${inform_every}s"
 	[ -n "$led_idle" ] && procd_append_param command -led-idle "$led_idle"
 	[ -n "$led_mapping" ] && procd_append_param command -led-mapping "$led_mapping"
+	[ -n "$led_blackout" ] && procd_append_param command -led-blackout "$led_blackout"
 	[ -n "$console" ] && procd_append_param command -console "$console"
 	[ -n "$uplink_port" ] && procd_append_param command -uplink-port "$uplink_port"
 	[ "$ft_relay" = 0 ] && procd_append_param command -ft-relay=false
