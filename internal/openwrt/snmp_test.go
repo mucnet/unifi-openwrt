@@ -31,3 +31,22 @@ func TestSNMPConfig(t *testing.T) {
 		t.Error("a quote in the community must be refused")
 	}
 }
+
+func TestSNMPConfigBound(t *testing.T) {
+	cfg := map[string]string{"snmp.status": "enabled", "snmp.version": "1_2c", "snmp.community": "test-community"}
+	conf, err := SNMPConfigBound(cfg, "192.0.2.10")
+	if err != nil || !strings.Contains(conf, "agentaddress udp:192.0.2.10:161") || strings.Contains(conf, "udp6:161") {
+		t.Fatalf("bound config: %q, %v", conf, err)
+	}
+	for _, addr := range []string{"", "0.0.0.0", "127.0.0.1", "invalid"} {
+		if _, err := SNMPConfigBound(cfg, addr); err == nil {
+			t.Errorf("accepted address %q", addr)
+		}
+	}
+	for _, community := range []string{"", "public"} {
+		cfg["snmp.community"] = community
+		if _, err := SNMPConfigBound(cfg, "192.0.2.10"); err == nil {
+			t.Errorf("accepted default community %q", community)
+		}
+	}
+}

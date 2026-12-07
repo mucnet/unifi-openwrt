@@ -9,6 +9,9 @@ config unifi 'main'
 	#option hostname 'OpenWrt'
 	# 1 = apply the controller's settings (0 = log the plan only)
 	option apply '1'
+	# Optional: apply only controller SNMP settings even in log-only mode,
+	# binding the agent to the management IPv4 address.
+	option apply_snmp '0'
 	# claim the UniFi model's full capabilities (U7PG2 profile)
 	option profile_caps '1'
 	# beep on Locate (APs with a speaker)
@@ -25,6 +28,9 @@ config unifi 'main'
 	# idle LED effect instead of steady blue: 'rainbow' (APs with RGB LED rings,
 	# e.g. the OnHub); empty = blue, like the UniFi model
 	option led_idle ''
+	# Override status LEDs with comma-separated names from /sys/class/leds.
+	# Unselected activity LEDs are left alone.
+	option led_mapping ''
 	# port that is always the uplink, e.g. 'wan' (empty = the port the gateway
 	# is behind, else the first lan port with link). WLANs on a VLAN are tagged
 	# on this port too (empty = the first port of br-lan).

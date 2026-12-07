@@ -16,6 +16,8 @@ start_service() {
 	config_get inform_url main inform_url 'http://192.168.1.1:8080/inform'
 	config_get hostname main hostname "$(uci -q get system.@system[0].hostname)"
 	config_get_bool apply main apply 1
+	local apply_snmp
+	config_get_bool apply_snmp main apply_snmp 0
 	config_get_bool profile_caps main profile_caps 1
 	config_get_bool locate_beep main locate_beep 1
 	config_get ssh_port main ssh_port 2222
@@ -24,6 +26,8 @@ start_service() {
 	config_get hw_caps main hw_caps 0
 	config_get inform_every main inform_every 0
 	config_get led_idle main led_idle ''
+	local led_mapping
+	config_get led_mapping main led_mapping ''
 	config_get uplink_port main uplink_port ''
 	local ft_relay ft_verbose
 	config_get_bool ft_relay main ft_relay 1
@@ -37,11 +41,13 @@ start_service() {
 		-health-every 0 -ssh-listen ":$ssh_port" -stop-on-reset=false -portal-listen :8882 \
 		-locate-beep=$([ "$locate_beep" = 1 ] && echo true || echo false)
 	[ "$apply" = 1 ] && procd_append_param command -apply
+	[ "$apply_snmp" = 1 ] && procd_append_param command -apply-snmp
 	[ "$profile_caps" = 1 ] && procd_append_param command -profile-caps
 	[ "$mesh_uplink" = 1 ] && procd_append_param command -mesh-uplink
 	[ "$hw_caps" != 0 ] && procd_append_param command -hw-caps "$hw_caps"
 	[ "$inform_every" != 0 ] && procd_append_param command -inform-every "${inform_every}s"
 	[ -n "$led_idle" ] && procd_append_param command -led-idle "$led_idle"
+	[ -n "$led_mapping" ] && procd_append_param command -led-mapping "$led_mapping"
 	[ -n "$console" ] && procd_append_param command -console "$console"
 	[ -n "$uplink_port" ] && procd_append_param command -uplink-port "$uplink_port"
 	[ "$ft_relay" = 0 ] && procd_append_param command -ft-relay=false
@@ -59,7 +65,9 @@ start_service() {
 		procd_close_instance
 	fi
 	# SNMP as the UniFi configures it (the daemon writes the config)
-	if [ -s /etc/unifi-openwrt/snmpd.conf ] && [ -x /usr/sbin/snmpd ]; then
+	if { [ "$apply_snmp" = 1 ] || [ "$apply" = 1 ]; } &&
+	   [ -s /etc/unifi-openwrt/snmpd.conf ] && [ -x /usr/sbin/snmpd ] &&
+	   { [ "$apply_snmp" != 1 ] || grep -Eq '^agentaddress udp:[0-9.]+:161$' /etc/unifi-openwrt/snmpd.conf; }; then
 		mkdir -p /var/lib/snmp
 		procd_open_instance snmp
 		procd_set_param command /usr/sbin/snmpd -f -C -Lsd -c /etc/unifi-openwrt/snmpd.conf

@@ -133,6 +133,7 @@ for i in $(ubus call iwinfo devices | jsonfilter -e '@.devices[*]'); do
 done
 echo "=== wstatus"; ubus call network.wireless status 2>/dev/null
 echo "=== devphy"; for d in $(uci show wireless 2>/dev/null | sed -n "s/^wireless\.\([A-Za-z0-9_]*\)=wifi-device$/\1/p"); do echo "$d $(ubus call iwinfo info "{\"device\":\"$d\"}" 2>/dev/null | jsonfilter -e "@.phy" 2>/dev/null)"; done
+echo "=== wlancaps"; jsonfilter -i /etc/board.json -e '@.wlan' 2>/dev/null
 for e in $(ls /sys/class/net); do
   [ -e /sys/class/net/$e/phy80211 ] && continue
   case $e in lo|br-*) continue;; esac
@@ -379,7 +380,8 @@ func Parse(out []byte, now time.Time) (*Snapshot, error) {
 	// it one radio, and the controller's WLANs on the other bands were
 	// dropped as "radio not on this AP".
 	devs := parseWirelessStatus(secs.get("wstatus"))
-	devs = ifacesByPhy(devs, parseDevPhy(secs.get("devphy")), s.Radios)
+	devPhy := parseDevPhy(secs.get("devphy"))
+	devs = ifacesByPhy(devs, devPhy, s.Radios)
 	var radios []Radio
 	idx := map[string]int{}
 	for _, r := range s.Radios {
@@ -398,6 +400,7 @@ func Parse(out []byte, now time.Time) (*Snapshot, error) {
 		sortVAPs(radios[i].VAPs)
 	}
 	s.Radios = withDevices(radios, devs)
+	fillIdleRadioCaps(s.Radios, devPhy, secs.get("wlancaps"))
 	if off := offDevices(secs.get("wstatus")); len(s.Radios) < len(devs)+len(off) {
 		s.OffRadios = off // (fewer radios than wifi-devices: none of them is seen through a leftover interface)
 	}
@@ -411,6 +414,44 @@ func Parse(out []byte, now time.Time) (*Snapshot, error) {
 		return a.Section != "" && b.Section != "" && a.Section < b.Section
 	})
 	return s, nil
+}
+
+// fillIdleRadioCaps reads hardware capabilities even when iwinfo has no AP
+// interface to query. Match both wiphy and band, since a wiphy may serve
+// several bands. Leave active interfaces and old boards without metadata alone.
+func fillIdleRadioCaps(radios []Radio, devPhy map[string]string, b []byte) {
+	var caps map[string]struct {
+		Info struct {
+			AntennaTX uint64 `json:"antenna_tx"`
+			Bands     map[string]struct {
+				VHT, HE  bool
+				MaxWidth int `json:"max_width"`
+			}
+		}
+	}
+	if json.Unmarshal(b, &caps) != nil {
+		return
+	}
+	bandNames := map[string]string{"ng": "2G", "na": "5G", "6e": "6G"}
+	for i := range radios {
+		r := &radios[i]
+		if len(r.VAPs) != 0 {
+			continue
+		}
+		phy := devPhy[r.Section]
+		c, ok := caps[phy]
+		if !ok || phy == "" {
+			continue
+		}
+		band, ok := c.Info.Bands[bandNames[r.Band]]
+		if !ok {
+			continue
+		}
+		r.Phy = phy
+		r.NSS = bits.OnesCount64(c.Info.AntennaTX)
+		r.VHT, r.HE = band.VHT, band.HE
+		r.W160 = band.MaxWidth >= 160
+	}
 }
 
 // parseFDB reads the hexdump of brforward: "mac port_no is_local ageing
