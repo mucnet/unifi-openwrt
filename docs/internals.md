@@ -390,6 +390,10 @@ The radios are named `wifiN` in band order (2.4, 5, 6 GHz) and, within a
 band, by `wifi-device` section, so the names do not move when an idle radio
 comes up.
 
+For idle radios, the collector also reads the WLAN capabilities in
+`/etc/board.json`, matching the wifi-device's wiphy and band to report
+antenna chains and Wi-Fi generation before any WLAN is configured.
+
 ### Ports: `if_table`, `port_table`
 
 Ports are the interfaces with a `device` link in sysfs, other than bridges,
