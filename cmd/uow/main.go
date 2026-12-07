@@ -67,6 +67,7 @@ func main() {
 	flag.StringVar(&portalListen, "portal-listen", "", "guest portal redirect endpoint (UniFi APs: :8882); empty = off")
 	flag.StringVar(&ledIdle, "led-idle", "", "idle LED effect instead of steady blue: \"rainbow\" (RGB LED rings, daemon on the AP); empty = blue like the UniFi model")
 	informEvery := flag.Duration("inform-every", 0, "inform at least this often (0 = the controller's interval, 10 s); 2s makes the panel's live bars move")
+	flag.BoolVar(&informTrace, "inform-trace", false, "log inform timing and HTTP status without packet contents")
 	modelCode := flag.String("model", "U7PG2", "UniFi model to be adopted as (see -models / -suggest)")
 	listModels := flag.Bool("models", false, "list the UniFi AP models and exit")
 	suggest := flag.Bool("suggest", false, "suggest the closest UniFi model for the AP (-ap) and exit")
@@ -365,6 +366,9 @@ func main() {
 	lastFT := time.Now()
 	for {
 		cycleStart := time.Now()
+		if informTrace {
+			log.Printf("INFORM TRACE: cycle start adopted=%t", x.S.Adopted)
+		}
 		cfgBefore := x.S.CfgVersion
 		liveInformURL.Store(x.S.InformURL)
 		next, ok := informOnce(x, client, statePath)
@@ -496,6 +500,9 @@ func main() {
 				log.Printf("%d bad answer(s) in a row: next inform in %s", errs, wait)
 			}
 		}
+		if informTrace {
+			log.Printf("INFORM TRACE: cycle done ok=%t request=%s total=%s interval=%s wait=%s config_changed=%t immediate=%t", ok, informDuration.Round(time.Millisecond), elapsed.Round(time.Millisecond), interval, wait, x.S.CfgVersion != cfgBefore, next.Immediate)
+		}
 		select {
 		case <-stop:
 			log.Printf("stopped by signal")
@@ -522,6 +529,8 @@ func main() {
 func informWait(interval, elapsed time.Duration) time.Duration {
 	return max(500*time.Millisecond, interval-elapsed)
 }
+
+var informTrace bool
 
 // checkClock compares the AP's clock with the controller's (from the reply
 // just received) and repairs it when they are too far apart: see
@@ -567,6 +576,9 @@ func informOnce(x *device.Session, c *http.Client, statePath string) (device.Out
 	if err != nil {
 		log.Printf("POST: %v", err)
 		return device.Outcome{}, false
+	}
+	if informTrace {
+		log.Printf("INFORM TRACE: HTTP %d", resp.StatusCode)
 	}
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	resp.Body.Close()

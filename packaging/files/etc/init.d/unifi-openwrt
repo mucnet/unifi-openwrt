@@ -23,6 +23,8 @@ start_service() {
 	config_get_bool mesh_uplink main mesh_uplink 0
 	config_get hw_caps main hw_caps 0
 	config_get inform_every main inform_every 0
+	local inform_trace
+	config_get_bool inform_trace main inform_trace 0
 	config_get led_idle main led_idle ''
 	config_get uplink_port main uplink_port ''
 	local ft_relay ft_verbose
@@ -41,6 +43,7 @@ start_service() {
 	[ "$mesh_uplink" = 1 ] && procd_append_param command -mesh-uplink
 	[ "$hw_caps" != 0 ] && procd_append_param command -hw-caps "$hw_caps"
 	[ "$inform_every" != 0 ] && procd_append_param command -inform-every "${inform_every}s"
+	[ "$inform_trace" = 1 ] && procd_append_param command -inform-trace
 	[ -n "$led_idle" ] && procd_append_param command -led-idle "$led_idle"
 	[ -n "$console" ] && procd_append_param command -console "$console"
 	[ -n "$uplink_port" ] && procd_append_param command -uplink-port "$uplink_port"
