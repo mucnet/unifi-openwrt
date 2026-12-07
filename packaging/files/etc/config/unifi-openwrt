@@ -38,6 +38,9 @@ config unifi 'main'
 	# Activity LEDs to suppress while the controller's LED is off:
 	# all, or comma-separated sysfs names. The original triggers are restored.
 	option led_blackout ''
+	# Locate flashes all safely controllable LEDs; 'status' retains the old
+	# behavior, or select additional activity LEDs by comma-separated names.
+	option led_locate 'all'
 	# port that is always the uplink, e.g. 'wan' (empty = the port the gateway
 	# is behind, else the first lan port with link). WLANs on a VLAN are tagged
 	# on this port too (empty = the first port of br-lan).

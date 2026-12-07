@@ -69,6 +69,7 @@ func main() {
 	flag.StringVar(&ledIdle, "led-idle", "", "idle LED effect instead of steady blue: \"rainbow\" (RGB LED rings, daemon on the AP); empty = blue like the UniFi model")
 	flag.StringVar(&ledMapping, "led-mapping", "", "comma-separated LED sysfs names for status and Locate; empty = automatic")
 	flag.StringVar(&ledBlackout, "led-blackout", "", "activity LEDs to turn off with the UniFi LED setting: all or comma-separated sysfs names (local AP only)")
+	flag.StringVar(&ledLocate, "led-locate", "all", "activity LEDs to flash during Locate: all, status (status LEDs only), or comma-separated sysfs names (local AP only)")
 	informEvery := flag.Duration("inform-every", 0, "inform at least this often (0 = the controller's interval, 10 s); 2s makes the panel's live bars move")
 	flag.BoolVar(&informTrace, "inform-trace", false, "log inform timing and HTTP status without packet contents")
 	modelCode := flag.String("model", "U7PG2", "UniFi model to be adopted as (see -models / -suggest)")
@@ -1575,8 +1576,9 @@ var (
 	ledIdle      string
 	ledMapping   string
 	ledBlackout  string
+	ledLocate    string
 	activityLEDs *openwrt.LEDActivity
-	activityOff  *bool
+	activityMode *string
 	ledRainbow   *openwrt.Rainbow
 )
 
@@ -1585,17 +1587,26 @@ func ledUpdate(ap *openwrt.Client, x *device.Session) {
 	if activityLEDs != nil {
 		b, _ := os.ReadFile(ledCfgPath)
 		off := ledStarted && x.S.Adopted && (!x.S.LED || translate.ParseCfg(string(b))["ledbar.status"] == "disabled")
-		if activityOff == nil || *activityOff != off {
+		mode := "normal"
+		if ledStarted && x.S.Adopted && x.S.Locating && ledLocate != "status" && ledLocate != "" {
+			mode = "locate"
+		} else if off && ledBlackout != "" {
+			mode = "blackout"
+		}
+		if activityMode == nil || *activityMode != mode {
 			var err error
-			if off && ledBlackout != "" {
+			switch mode {
+			case "locate":
+				err = activityLEDs.Locate(ledLocate, ledMapping)
+			case "blackout":
 				err = activityLEDs.Blackout(ledBlackout, ledMapping)
-			} else {
+			default:
 				err = activityLEDs.Restore()
 			}
 			if err != nil {
 				log.Printf("LED activity: %v", err)
 			}
-			activityOff = &off
+			activityMode = &mode
 		}
 	}
 	if ledShown != nil && *ledShown == w {

@@ -713,7 +713,7 @@ daemon starts and after the AP reboots.
 
 An optional `led_mapping` UCI setting (or `-led-mapping`) selects exact
 comma-separated names from `/sys/class/leds` for status and Locate instead
-of the heuristic. Unselected activity LEDs remain untouched. Selected LEDs
+of the heuristic. Other LEDs are activity LEDs. Selected LEDs
 become status indicators, not activity indicators.
 
 On local APs, optional `led_blackout` (or `-led-blackout`) is `all` or
@@ -722,6 +722,17 @@ are temporarily dark; when switched on their saved triggers, brightness
 and known trigger settings are restored. Status LEDs keep their original
 UniFi behavior. Unsupported triggers are left alone. The protected
 snapshot is valid only for the current boot.
+
+Locate uses `led_locate` (or `-led-locate`): `all` (default) flashes
+additional safely controllable activity LEDs at their native maximum
+brightness using the kernel timer (150 ms on/off); `status` limits Locate
+to the status indicators, or specify an explicit comma-separated list.
+Locate temporarily takes precedence over blackout. Canceling Locate
+restores original activity triggers, or returns to blackout if the
+controller's LED setting remains off. The two overrides share one
+same-boot snapshot; unknown triggers and failed hardware writes are
+reported, not silently assumed to work. This applies to local sysfs LEDs,
+not unmanaged hardware-controlled lights or remote APs.
 
 UCI `led_idle 'rainbow'` replaces steady blue with a slow colour cycle on RGB
 LED rings. Empty (the default) behaves like the UniFi model.

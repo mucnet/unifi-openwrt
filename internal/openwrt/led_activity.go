@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -172,6 +173,16 @@ func (a *LEDActivity) save(state activityState) error {
 // A bad explicit mapping fails without writes; unsupported triggers are
 // reported and left alone. Status LEDs continue to use normal UniFi logic.
 func (a *LEDActivity) Blackout(selection, mapping string) error {
+	return a.override(selection, mapping, false)
+}
+
+// Locate temporarily flashes selected activity LEDs, sharing the original
+// snapshot with blackout so changing modes never captures a temporary state.
+func (a *LEDActivity) Locate(selection, mapping string) error {
+	return a.override(selection, mapping, true)
+}
+
+func (a *LEDActivity) override(selection, mapping string, locate bool) error {
 	if selection == "" {
 		return nil
 	}
@@ -209,6 +220,25 @@ func (a *LEDActivity) Blackout(selection, mapping string) error {
 		saved[l.Name] = true
 	}
 	var errs []error
+	wanted := map[string]bool{}
+	for _, l := range selected {
+		if !skip[l.Name] {
+			wanted[l.Name] = true
+		}
+	}
+	// Restore previously owned LEDs which are not part of the new selection.
+	var retained []activityLED
+	for _, l := range state.LEDs {
+		if wanted[l.Name] {
+			retained = append(retained, l)
+			continue
+		}
+		if err := a.restore(l); err != nil {
+			retained = append(retained, l)
+			errs = append(errs, err)
+		}
+	}
+	state.LEDs = retained
 	for _, l := range selected {
 		if skip[l.Name] || saved[l.Name] {
 			continue
@@ -222,16 +252,25 @@ func (a *LEDActivity) Blackout(selection, mapping string) error {
 		saved[l.Name] = true
 	}
 	if len(state.LEDs) == 0 {
-		return errors.Join(errs...)
+		return errors.Join(errors.Join(errs...), a.save(state))
 	}
 	if err := a.save(state); err != nil {
 		return err
 	}
 	for _, l := range state.LEDs {
+		if !wanted[l.Name] {
+			continue
+		}
 		if !safeLEDName.MatchString(l.Name) || l.Name == "." || l.Name == ".." {
 			continue
 		}
 		dir := filepath.Join(a.root, l.Name)
+		if locate {
+			if err := flashActivityLED(dir); err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", l.Name, err), a.restore(l))
+			}
+			continue
+		}
 		if err := ledWrite(filepath.Join(dir, "trigger"), "none"); err != nil {
 			errs = append(errs, err)
 			continue
@@ -241,6 +280,23 @@ func (a *LEDActivity) Blackout(selection, mapping string) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+func flashActivityLED(dir string) error {
+	max, err := ledRead(filepath.Join(dir, "max_brightness"))
+	if err != nil {
+		return err
+	}
+	n, err := strconv.Atoi(max)
+	if err != nil || n <= 0 {
+		return fmt.Errorf("invalid maximum LED brightness")
+	}
+	for _, kv := range []ledSetting{{"trigger", "none"}, {"brightness", max}, {"trigger", "timer"}, {"delay_on", "150"}, {"delay_off", "150"}} {
+		if err := ledWrite(filepath.Join(dir, kv.Name), kv.Value); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (a *LEDActivity) restore(l activityLED) error {
@@ -255,6 +311,9 @@ func (a *LEDActivity) restore(l activityLED) error {
 	allowed := map[string]bool{"multi_intensity": true}
 	for _, key := range keys {
 		allowed[key] = true
+	}
+	if err := ledWrite(filepath.Join(dir, "trigger"), "none"); err != nil {
+		return err
 	}
 	if err := ledWrite(filepath.Join(dir, "brightness"), l.Brightness); err != nil {
 		return err

@@ -28,7 +28,9 @@ Keep the backup securely off-device. Verify country matches the installation loc
 | Test | Expected outcome |
 |---|---|
 | LED off/on five times, wait for each change | Status and selected activity LEDs extinguish and restore; AP stays connected |
-| Locate then stop | Locate indication ends and previous LED state returns |
+| Locate then stop, while enabled and while disabled | All supported selected LEDs flash; original activity or blackout returns |
+| Change LED setting during Locate | Locate continues until canceled, then most recent LED setting is honored |
+| Restart service while locating | Original activity settings recover; subsequent controller state is respected |
 | Move one test cable between every physical jack | Correct link, speed and client attribution; uplink remains unchanged |
 | Disconnect test client, then reconnect | Client eventually disappears/reappears; no upstream clients shown as local wired clients |
 | LLDP | Real upstream switch/port, or no neighbor when discovery is unavailable |
