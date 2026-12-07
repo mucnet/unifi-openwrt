@@ -418,7 +418,7 @@ func main() {
 	for {
 		cycleStart := time.Now()
 		if informTrace {
-			log.Printf("INFORM TRACE: cycle start adopted=%t", x.S.Adopted)
+			infoLog.Printf("INFORM TRACE: cycle start adopted=%t", x.S.Adopted)
 		}
 		cfgBefore := x.S.CfgVersion
 		liveInformURL.Store(x.S.InformURL)
@@ -552,7 +552,7 @@ func main() {
 			}
 		}
 		if informTrace {
-			log.Printf("INFORM TRACE: cycle done ok=%t request=%s total=%s interval=%s wait=%s config_changed=%t immediate=%t", ok, informDuration.Round(time.Millisecond), elapsed.Round(time.Millisecond), interval, wait, x.S.CfgVersion != cfgBefore, next.Immediate)
+			infoLog.Printf("INFORM TRACE: cycle done ok=%t request=%s total=%s interval=%s wait=%s config_changed=%t immediate=%t", ok, informDuration.Round(time.Millisecond), elapsed.Round(time.Millisecond), interval, wait, x.S.CfgVersion != cfgBefore, next.Immediate)
 		}
 		select {
 		case <-stop:
@@ -629,7 +629,7 @@ func informOnce(x *device.Session, c *http.Client, statePath string) (device.Out
 		return device.Outcome{}, false
 	}
 	if informTrace {
-		log.Printf("INFORM TRACE: HTTP %d", resp.StatusCode)
+		infoLog.Printf("INFORM TRACE: HTTP %d", resp.StatusCode)
 	}
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	resp.Body.Close()
@@ -810,12 +810,12 @@ func syncAP(ap *openwrt.Client, cfgPath string, apply bool, api *unifiapi.Client
 	if apply {
 		mode = "applying"
 	}
-	log.Printf("PLAN (%s): %d change(s)", mode, len(r.Ops))
+	infoLog.Printf("PLAN (%s): %d change(s)", mode, len(r.Ops))
 	for _, op := range r.Ops {
-		log.Printf("  %s", op)
+		infoLog.Printf("  %s", op)
 	}
 	for _, n := range r.Notes {
-		log.Printf("  note: %s", n)
+		infoLog.Printf("  note: %s", n)
 	}
 	if _, live := openwrt.LiveACL(r.Ops, r.ACLs); live && !apply {
 		log.Printf("  note: MAC lists only: would be applied without a Wi-Fi reload")
@@ -1591,10 +1591,10 @@ func ledUpdate(ap *openwrt.Client, x *device.Session) {
 		}
 	}
 	if ledRainbow != nil {
-		log.Printf("LED -> %s, fading into rainbow", w)
+		infoLog.Printf("LED -> %s, fading into rainbow", w)
 		return
 	}
-	log.Printf("LED -> %s", w)
+	infoLog.Printf("LED -> %s", w)
 }
 
 // hwCaps: -hw-caps.
@@ -1636,9 +1636,9 @@ func syncSNMP(ap *openwrt.Client, cfgPath string) {
 	case err != nil:
 		log.Printf("SNMP: %v", err)
 	case changed && conf != "":
-		log.Printf("SNMP: agent configured (snmpd)")
+		infoLog.Printf("SNMP: agent configured (snmpd)")
 	case changed:
-		log.Printf("SNMP: off")
+		infoLog.Printf("SNMP: off")
 	}
 }
 

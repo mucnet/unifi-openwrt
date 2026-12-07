@@ -25,8 +25,8 @@ config unifi 'main'
 	option ssh_port '2222'
 	# LED hardware bits to claim (2 = colour, 16384 = brightness); 0 = the model's (AC Pro: none)
 	option hw_caps '0'
-	# own status report interval in seconds; 0 = follow the controller (10 s, 1 s while watched)
-	option inform_every '0'
+	# Maximum normal inform interval in seconds; 0 = follow the controller.
+	option inform_every '10'
 	# Temporary diagnostic: log successful inform timing and HTTP status.
 	option inform_trace '0'
 	# idle LED effect instead of steady blue: 'rainbow' (APs with RGB LED rings,

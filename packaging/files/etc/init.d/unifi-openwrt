@@ -26,7 +26,7 @@ start_service() {
 	config_get console main console ''
 	config_get_bool mesh_uplink main mesh_uplink 0
 	config_get hw_caps main hw_caps 0
-	config_get inform_every main inform_every 0
+	config_get inform_every main inform_every 10
 	local inform_trace
 	config_get_bool inform_trace main inform_trace 0
 	config_get led_idle main led_idle ''
