@@ -141,3 +141,23 @@ func TestLegacySwitchUncertainUplink(t *testing.T) {
 		}
 	}
 }
+
+// Two neighbours can arrive on the same VLAN netdev from different jacks.
+// The actual ARL port, rather than the netdev or neighbour ordering,
+// determines where each is reported.
+func TestLegacySwitchSharedLLDP(t *testing.T) {
+	s, err := Parse([]byte(legacySwitchFixture), time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.RearUplink = 5
+	s.LLDP = parseLLDP([]byte(`{"lldp":[{"interface":[
+{"name":"eth0.1","chassis":[{"id":[{"value":"02:00:00:00:00:03"}]}],"port":[{"id":[{"value":"Port 17"}]}]},
+{"name":"eth0.1","chassis":[{"id":[{"value":"02:00:00:00:00:04"}]}],"port":[{"id":[{"value":"02:00:00:00:00:04"}]}]},
+{"name":"eth0.1","chassis":[{"id":[{"value":"02:00:00:00:00:99"}]}],"port":[{"id":[{"value":"unknown"}]}]}
+]}]}`))
+	rows, ok := s.Fields(nil, CfgInfo{}, nil)["lldp_table"].([]map[string]any)
+	if !ok || len(rows) != 2 || rows[0]["local_port_idx"] != 5 || rows[1]["local_port_idx"] != 1 {
+		t.Fatalf("shared-interface LLDP = %+v", rows)
+	}
+}
