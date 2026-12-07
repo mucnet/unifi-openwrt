@@ -527,6 +527,17 @@ func (cl *Client) Features() translate.Features {
 		if p := snap.gatewayPort(); p != nil && p.Switch != "" && len(p.SwitchCPU) == 1 {
 			f.LegacyVLANPaths = map[string]string{}
 			f.LegacySwitch, f.LegacyCPU, f.LegacyUplink = p.Switch, p.SwitchCPUPort, p.SwitchPort
+			f.LegacyCPUDevice, f.LegacyNativeVLAN, f.LegacySlots = p.SwitchCPU[0], p.SwitchNativeVLAN, p.SwitchVLANSlots
+			f.LegacyPorts = p.SwitchVLANPorts
+			if help, err := cl.Run("swconfig dev " + shQuote(p.Switch) + " help"); err == nil && strings.Contains(string(help), ": vid (") {
+				fields := strings.Fields(string(help))
+				for i, token := range fields {
+					if token == "vlans:" && i+1 < len(fields) {
+						f.LegacyCapacity, _ = strconv.Atoi(fields[i+1])
+						break
+					}
+				}
+			}
 			for _, vid := range p.SwitchTrunkVLANs {
 				id := strconv.Itoa(vid)
 				f.LegacyVLANPaths[id] = p.SwitchCPU[0] + "." + id

@@ -120,12 +120,18 @@ func Handled(section string) bool { return handled[section] }
 
 // Features is what the AP's software supports (see openwrt.Client.Features).
 type Features struct {
-	LegacyVLANPaths         map[string]string // confirmed tagged CPU/uplink paths on a legacy switch
-	LegacySwitch            string
-	LegacyCPU, LegacyUplink int
-	APAddr                  string // address the daemon reaches the AP on (static IPs must keep it)
-	UplinkPort              string // explicit uplink port (-uplink-port) for tagged VLAN bridges; empty = first br-lan port
-	K, V, R                 bool
+	WLANVLANs                        []WLANVLAN
+	LegacyVLANPaths                  map[string]string // confirmed tagged CPU/uplink paths on a legacy switch
+	LegacySwitch                     string
+	LegacyCPU, LegacyUplink          int
+	LegacyCPUDevice                  string
+	LegacyNativeVLAN, LegacyCapacity int
+	LegacySlots                      map[int]int
+	LegacyPorts                      map[int]string
+	LegacyAutoTrunk                  bool
+	APAddr                           string // address the daemon reaches the AP on (static IPs must keep it)
+	UplinkPort                       string // explicit uplink port (-uplink-port) for tagged VLAN bridges; empty = first br-lan port
+	K, V, R                          bool
 	// Phys: the radio names we report to the controller and their band
 	// ("wifi0" -> "2g"). When set, system_cfg radios with other names are
 	// ignored (the controller can remember radios that do not exist).
@@ -159,11 +165,26 @@ type Features struct {
 // the AP cannot honour are clamped (left off) and noted.
 func Plan(cfg Cfg, cur UCI, f Features) Result {
 	var r Result
-	if reason := validateVLANPlan(cfg, cur, f); reason != "" {
+	vlanNet, vlanIDs, err := resolveWLANVLANs(cfg, f.WLANVLANs)
+	reason := ""
+	var trunkOps []Op
+	if err != nil {
+		reason = err.Error()
+	} else {
+		var shadow UCI
+		trunkOps, f, shadow, err = prepareLegacyTrunks(vlanIDs, cur, f)
+		if err != nil {
+			reason = err.Error()
+		} else {
+			reason = validateVLANPaths(vlanIDs, shadow, f)
+		}
+	}
+	if reason != "" {
 		r.Blocked = reason
 		r.Notes = append(r.Notes, reason)
 		return r
 	}
+	r.Ops = append(r.Ops, trunkOps...)
 	radios := apRadios(cur) // band -> uci radio section
 	phyBand := map[string]string{}
 
@@ -259,7 +280,6 @@ func Plan(cfg Cfg, cur UCI, f Features) Result {
 	// --- WLANs: aaa.N (security) + wireless.N (vap) per radio ---
 	type iface struct{ ssid, device string }
 	wanted := map[iface]bool{}
-	vlanNet, _ := vlanNetworks(cfg) // VAP devname -> network of its VLAN (vlan.go)
 	radioRates := map[string][]wlanRate{}
 	for _, n := range indices(cfg, "wireless") {
 		w, a := "wireless."+n+".", "aaa."+n+"."
@@ -311,7 +331,7 @@ func Plan(cfg Cfg, cur UCI, f Features) Result {
 			"isolate":  boolStr(cfg[w+"l2_isolation"] == "enabled"),
 			"uapsd":    boolStr(cfg[w+"uapsd"] == "enabled"), // OpenWrt default 1, UniFi default off
 		}
-		if n := vlanNet[cfg[w+"devname"]]; n != "" {
+		if n := vlanNet[n]; n != "" {
 			want["network"] = n
 		}
 		if sched != nil && want["disabled"] == "0" {
@@ -444,7 +464,7 @@ func Plan(cfg Cfg, cur UCI, f Features) Result {
 
 	r.Ops = append(r.Ops, planSystem(cfg, cur, &r)...)
 	r.Ops = append(r.Ops, planNetwork(cfg, cur, f.APAddr, &r)...)
-	r.Ops = append(r.Ops, planVLANPaths(cfg, cur, f.UplinkPort, f.LegacyVLANPaths, &r)...)
+	r.Ops = append(r.Ops, planVLANIDs(vlanIDs, cur, f.UplinkPort, f.LegacyVLANPaths, &r)...)
 
 	seen := map[string]bool{}
 	for k := range cfg {

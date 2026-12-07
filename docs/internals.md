@@ -416,8 +416,23 @@ monitoring. For tagged WLAN provisioning on legacy switches, the planner
 uses only VLANs already tagged on both the identified gateway uplink and
 the sole CPU port. It uses the CPU device's single-tagged VLAN interface
 instead of nesting VLANs on the management interface. Missing or
-ambiguous VLAN memberships block provisioning. The switch itself is
-not reconfigured by this path.
+ambiguous VLAN memberships block provisioning by default. An opt-in
+`legacy_auto_trunk=1` permits *additive* switch entries when board metadata,
+gateway ARL, native management bridge, live/persistent VLAN table and
+reported VID capacity agree. The planner allocates free slots (not necessarily
+equal to VID) and tags only the CPU and confirmed uplink. Existing VLAN
+entries, PVIDs and physical access ports are never changed. The new trunk
+must be observed after reload before confirming the rollback timer.
+Automatic removal of hardware trunk entries is deliberately not implemented.
+An administrator must confirm upstream VLAN allowance first.
+
+WLAN bridge membership is resolved per logical controller WLAN ID across
+radios (and per row when no ID is available). If reported candidates still
+conflict, the optional `wlan_vlan_map` JSON array pins an ID and exact SSID
+to a VLAN, e.g. `[{"id":"3","ssid":"test-iot","vlan":80}]`; zero means
+native LAN. Each override must agree with every row's reported bridge
+candidates. Stale or inconsistent overrides block provisioning rather than
+falling back to native LAN. Review overrides after WLAN changes.
 
 `if_table[0]` (`eth0`, with `num_port`) and `port_table` (port 1 = the
 uplink port, then the others: `media`, `speed`, `full_duplex`, `up`,

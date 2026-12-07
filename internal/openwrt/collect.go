@@ -257,11 +257,14 @@ type Port struct {
 	BridgePort       int    // port number in br-lan, 0 = not a br-lan member
 	Switch           string // swconfig switch, empty for Linux interfaces
 	SwitchPort       int
-	SwitchMACs       []string // learned addresses; age and VLAN are not exported by all drivers
-	SwitchVLAN       int      // sole untagged VLAN, zero if ambiguous
-	SwitchCPU        []string // Linux interfaces facing the hardware switch
-	SwitchCPUPort    int      // hardware port number when there is exactly one CPU port
-	SwitchTrunkVLANs []int    // VLANs tagged on both this jack and the sole CPU port
+	SwitchMACs       []string       // learned addresses; age and VLAN are not exported by all drivers
+	SwitchVLAN       int            // sole untagged VLAN, zero if ambiguous
+	SwitchCPU        []string       // Linux interfaces facing the hardware switch
+	SwitchCPUPort    int            // hardware port number when there is exactly one CPU port
+	SwitchNativeVLAN int            // untagged PVID confirmed on this jack and tagged at CPU
+	SwitchVLANSlots  map[int]int    // live table slot -> VLAN ID
+	SwitchVLANPorts  map[int]string // live table slot -> port memberships
+	SwitchTrunkVLANs []int          // VLANs tagged on both this jack and the sole CPU port
 }
 
 // sortVAPs puts a radio's AP interfaces before its uplink (client)

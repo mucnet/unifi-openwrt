@@ -132,6 +132,11 @@ func main() {
 			log.Fatalf("Provisioning blocked: %s", result.Blocked)
 		}
 		fmt.Printf("Provisioning preflight passed: %d proposed changes; no changes made.\n", len(result.Ops))
+		for _, op := range result.Ops {
+			if strings.HasPrefix(op.Key, "network.uowtrunk") || strings.HasPrefix(op.Key, "network.uowvlan") || strings.HasPrefix(op.Key, "wireless.") && strings.HasSuffix(op.Key, ".network") {
+				fmt.Println(op.String())
+			}
+		}
 		return
 	}
 	if *temperatures {
@@ -827,6 +832,12 @@ func syncAP(ap *openwrt.Client, cfgPath string, apply bool, api *unifiapi.Client
 	refused := filepath.Join(filepath.Dir(cfgPath), "network-refused.txt")
 	sig := netSig(r.Ops)
 	if old, err := os.ReadFile(refused); err == nil && sig != "" && string(old) == sig {
+		for _, op := range r.Ops {
+			if strings.HasPrefix(op.Key, "network.uow") {
+				log.Printf("PROVISIONING BLOCKED: previously refused network changes include WLAN VLAN dependencies")
+				return
+			}
+		}
 		r.Ops = slices.DeleteFunc(r.Ops, isNetOp)
 		r.Notes = append(r.Notes, "network: these IP settings cut the AP off from the controller before and were rolled back: not applied again (give the AP a fixed IP in the UniFi, or put a DHCP server on its network)")
 		sig = ""
@@ -914,6 +925,25 @@ func syncAP(ap *openwrt.Client, cfgPath string, apply bool, api *unifiapi.Client
 			}
 		}
 	}
+	if ok {
+		// Confirm that newly provisioned hardware VLANs actually survived the
+		// network reload; controller reachability alone only proves native VLAN.
+		var newVLANs []string
+		for _, op := range r.Ops {
+			if strings.HasPrefix(op.Key, "network.uowtrunk") && strings.HasSuffix(op.Key, ".vid") {
+				newVLANs = append(newVLANs, op.Value)
+			}
+		}
+		if len(newVLANs) > 0 {
+			live := ap.Features()
+			for _, vid := range newVLANs {
+				if live.LegacyVLANPaths[vid] == "" {
+					ok, why = false, "new legacy trunk not confirmed after reload: VLAN "+vid
+					break
+				}
+			}
+		}
+	}
 	if !ok {
 		// A radio on "auto" whose channel selection failed: the daemon takes
 		// a channel for it now, before the rollback removes the evidence, and
@@ -988,6 +1018,17 @@ func plan(ap *openwrt.Client, cfgPath string) (translate.Result, error) {
 		return translate.Result{}, fmt.Errorf("reading the AP's uci: %w", err)
 	}
 	f := ap.Features()
+	if raw, err := ap.Run("uci -q get unifi-openwrt.main.legacy_auto_trunk || true"); err == nil {
+		f.LegacyAutoTrunk = strings.TrimSpace(string(raw)) == "1"
+	}
+	if raw, err := ap.Run("uci -q get unifi-openwrt.main.wlan_vlan_map || true"); err != nil {
+		return translate.Result{}, fmt.Errorf("reading WLAN mapping: %w", err)
+	} else if len(strings.TrimSpace(string(raw))) > 0 {
+		f.WLANVLANs, err = translate.ParseWLANVLANs(raw)
+		if err != nil {
+			return translate.Result{}, err
+		}
+	}
 	f.FTRelay = ftRelay != nil
 	f.NoFTPSK, f.NoFTSAE = ftLimits()
 	f.AutoChannel = acsPicks

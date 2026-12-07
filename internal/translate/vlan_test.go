@@ -2,7 +2,10 @@
 
 package translate
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func TestVLAN(t *testing.T) {
 	cfg := Cfg{
@@ -112,5 +115,78 @@ func TestLegacyVLANPreflight(t *testing.T) {
 	cfg["bridge.1.port.1.devname"] = "wifi0ap0"
 	if r := Plan(cfg, cur, f); r.Blocked == "" || len(r.Ops) != 0 {
 		t.Fatal("conflicting tagged and untagged membership accepted")
+	}
+}
+
+func TestLogicalWLANVLANResolution(t *testing.T) {
+	cfg := Cfg{}
+	for i, row := range [][4]string{{"a", "wifi0", "4", "guest"}, {"b", "wifi0", "3", "iot"}, {"c", "wifi0", "2", "home"}, {"d", "wifi0", "1", "hidden"}, {"b", "wifi1", "4", "guest"}, {"b", "wifi1", "2", "home"}, {"c", "wifi1", "1", "hidden"}, {"d", "wifi1", "", "mesh"}} {
+		w := fmt.Sprintf("wireless.%d.", i+1)
+		for j, k := range []string{"devname", "parent", "id", "ssid"} {
+			cfg[w+k] = row[j]
+		}
+		if i == 7 {
+			cfg[w+"vwire"] = "enabled"
+		}
+	}
+	for i, ports := range [][]string{{"br0", "b", "c", "d"}, {"br0.90", "a", "b", "d.90"}, {"br0.80", "b", "d.80"}} {
+		prefix := fmt.Sprintf("bridge.%d.", i+1)
+		cfg[prefix+"devname"] = ports[0]
+		for j, p := range ports[1:] {
+			cfg[fmt.Sprintf("%sport.%d.devname", prefix, j+1)] = p
+		}
+	}
+	if _, _, err := resolveWLANVLANs(cfg, nil); err == nil {
+		t.Fatal("ambiguous IoT was accepted")
+	}
+	pins := []WLANVLAN{{ID: "3", SSID: "iot", VLAN: 80}}
+	nets, ids, err := resolveWLANVLANs(cfg, pins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 2 || ids[0] != "80" || ids[1] != "90" || nets["1"] != "uow90" || nets["5"] != "uow90" || nets["2"] != "uow80" || nets["6"] != "" || nets["7"] != "" || nets["8"] != "" {
+		t.Fatalf("unexpected mapping %v %v", nets, ids)
+	}
+	pins[0].VLAN = 99
+	if _, _, err := resolveWLANVLANs(cfg, pins); err == nil {
+		t.Fatal("unreported VLAN accepted")
+	}
+	pins[0].SSID = "different"
+	if _, _, err := resolveWLANVLANs(cfg, pins); err == nil {
+		t.Fatal("stale ID override accepted")
+	}
+	if _, err := ParseWLANVLANs([]byte(`[{"id":"3","ssid":"iot"}]`)); err == nil {
+		t.Fatal("missing VLAN silently defaulted")
+	}
+}
+
+func TestAdditiveLegacySwitchTrunk(t *testing.T) {
+	cur := UCI{"network.lan": "interface", "network.lan.device": "br-lan", "network.d": "device", "network.d.name": "br-lan", "network.d.type": "bridge", "network.d.ports": "eth9.1", "network.s": "switch", "network.s.name": "switch2", "network.s.enable_vlan": "1", "network.v": "switch_vlan", "network.v.device": "switch2", "network.v.vlan": "1", "network.v.ports": "3t 5 6"}
+	f := Features{LegacyAutoTrunk: true, LegacyVLANPaths: map[string]string{}, LegacySwitch: "switch2", LegacyCPU: 3, LegacyUplink: 5, LegacyCPUDevice: "eth9", LegacyNativeVLAN: 1, LegacyCapacity: 4, LegacySlots: map[int]int{1: 1}}
+	f.LegacyPorts = map[int]string{1: "5 6 3t"}
+	ops, planned, shadow, err := prepareLegacyTrunks([]string{"80", "90"}, cur, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ops) != 10 || shadow["network.uowtrunk80.vlan"] != "2" || shadow["network.uowtrunk90.vlan"] != "3" || shadow["network.uowtrunk80.ports"] != "3t 5t" || planned.LegacyVLANPaths["80"] != "eth9.80" {
+		t.Fatalf("unexpected plan %v", ops)
+	}
+	if reason := validateVLANPaths([]string{"80", "90"}, shadow, planned); reason != "" {
+		t.Fatal(reason)
+	}
+	if len(f.LegacyVLANPaths) != 0 || cur["network.uowtrunk80"] != "" {
+		t.Fatal("input mutated")
+	}
+	if _, _, _, err := prepareLegacyTrunks([]string{"80", "90", "100"}, cur, f); err == nil {
+		t.Fatal("capacity overrun accepted")
+	}
+	f.LegacySlots[2] = 80
+	if _, _, _, err := prepareLegacyTrunks([]string{"80"}, cur, f); err == nil {
+		t.Fatal("live-only VLAN accepted")
+	}
+	delete(f.LegacySlots, 2)
+	cur["network.d.ports"] = "eth9.2"
+	if _, _, _, err := prepareLegacyTrunks([]string{"80"}, cur, f); err == nil {
+		t.Fatal("management mismatch accepted")
 	}
 }

@@ -19,9 +19,11 @@ type switchBoardPort struct {
 }
 
 type switchReading struct {
-	ports map[int]Port
-	pvid  map[int]int
-	vlans map[int][]int // memberships, keyed by port; negative means tagged
+	ports   map[int]Port
+	pvid    map[int]int
+	vlans   map[int][]int // memberships, keyed by port; negative means tagged
+	slots   map[int]int   // table slot -> VLAN ID
+	vlPorts map[int]string
 }
 
 // withLegacySwitches substitutes external jacks for the Linux CPU interface
@@ -82,6 +84,17 @@ func withLegacySwitches(native []Port, secs *secMap) []Port {
 			p.Switch, p.SwitchPort, p.SwitchCPU = name, bport.Num, cpu
 			if len(cpuNums) == 1 {
 				p.SwitchCPUPort = cpuNums[0]
+				p.SwitchVLANSlots = r.slots
+				p.SwitchVLANPorts = r.vlPorts
+				for _, v := range r.vlans[bport.Num] {
+					if v > 0 && v == r.pvid[bport.Num] {
+						for _, c := range r.vlans[cpuNums[0]] {
+							if c == -v {
+								p.SwitchNativeVLAN = v
+							}
+						}
+					}
+				}
 				for _, v := range r.vlans[bport.Num] {
 					if v >= 0 {
 						continue
@@ -138,9 +151,9 @@ func withLegacySwitches(native []Port, secs *secMap) []Port {
 }
 
 func parseSwitchReading(b []byte) switchReading {
-	out := switchReading{ports: map[int]Port{}, pvid: map[int]int{}, vlans: map[int][]int{}}
+	out := switchReading{ports: map[int]Port{}, pvid: map[int]int{}, vlans: map[int][]int{}, slots: map[int]int{}, vlPorts: map[int]string{}}
 	macs := map[int][]string{}
-	port, vlan := -1, -1
+	port, vlan, slot := -1, -1, -1
 	links := map[int]bool{}
 	for _, line := range strings.Split(string(b), "\n") {
 		f := strings.Fields(line)
@@ -163,6 +176,7 @@ func parseSwitchReading(b []byte) switchReading {
 				port, vlan = id, -1
 			} else {
 				port, vlan = -1, id
+				slot = id
 			}
 			continue
 		}
@@ -201,6 +215,8 @@ func parseSwitchReading(b []byte) switchReading {
 			case "vid:":
 				vlan, _ = strconv.Atoi(f[1])
 			case "ports:":
+				out.slots[slot] = vlan
+				out.vlPorts[slot] = strings.Join(f[1:], " ")
 				for _, v := range f[1:] {
 					n, err := strconv.Atoi(strings.TrimRight(v, "tu"))
 					if err != nil {
