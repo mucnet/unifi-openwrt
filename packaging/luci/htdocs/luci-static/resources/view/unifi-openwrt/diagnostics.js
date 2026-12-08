@@ -30,6 +30,7 @@ return view.extend({
 			E('p', {}, _('Wireless configuration comes from UniFi. This page checks actual local radio, hostapd and optional package support. No packages or network settings are changed.')),
 			section(_('Hardware and capabilities'),data.hardware),
 			section(_('Installed wireless and optional packages'),data.packages),
+			E('p', {}, _('When comparing traffic with UniFi, use the physical uplink counters for traffic crossing that link. On hardware switches, a wired client can send traffic through the uplink without passing through the Linux LAN bridge. WLAN and port counters can observe the same packets at different points.')),
 			section(_('Provisioning preflight (read-only)'),data.preview),
 			E('p', {}, _('Use the normal OpenWrt Software page to install optional packages. Replace a basic wpad package only over a wired management connection. Refresh this page after changes.'))]);
 	},

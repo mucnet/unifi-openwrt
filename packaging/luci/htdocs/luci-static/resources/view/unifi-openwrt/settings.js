@@ -41,13 +41,17 @@ return view.extend({
 		});
 		if (!count) { model.description = _('Model catalogue unavailable. Enter an existing model code; verify the RPC service in Diagnostics.'); model.value('U7PG2', 'U7PG2'); }
 		value('general', 'hostname', _('Local device name'), _('Optional name before the controller assigns one.'), null);
-		flag('general', 'apply', _('Apply UniFi configuration'), _('Off: the AP stays adopted, reports status, and previews changes. On: the daemon writes supported UniFi settings into OpenWrt, including SSIDs, radio settings and VLAN bridges. Applying can reload Wi-Fi and networking. Review Diagnostics first and use wired management access.'), false);
+		flag('general', 'apply', _('Apply UniFi configuration'), _('Leave this off to keep reporting to UniFi while you review proposed changes in Diagnostics. Turn it on to let UniFi update supported OpenWrt settings such as WLANs, radio settings and VLAN bridges. Applying changes can briefly interrupt Wi-Fi or network access. Use a wired management connection.'), false);
 		flag('features', 'apply_snmp', _('Manage SNMP independently'), _('Requires an installed SNMP agent and explicit controller credentials.'), false);
 		flag('features', 'snmp_temperature', _('SNMP temperature extension'), _('Expose available hardware temperature sensors via the optional SNMP extension.'), false);
-		flag('wireless', 'profile_caps', _('Model capability profile'), _('Report the model profile; hardware limitations still apply.'), true);
+		flag('wireless', 'profile_caps', _('Report adopted model capabilities'), _('UniFi uses the selected model’s advertised capabilities to decide which controls to show. Enabling this can expose additional Wi-Fi or radio settings. OpenWrt still applies only settings supported by its radios and software. Use the default unless you are troubleshooting missing or misleading controller options.'), true);
 		flag('wireless', 'ft_relay', _('Fast roaming relay'), _('Supports compatible 802.11r configuration. See Diagnostics for hostapd capabilities.'), true);
-		flag('wireless', 'mesh_uplink', _('Wireless mesh uplink'), _('Allows this AP to connect to a compatible UniFi mesh parent over Wi-Fi. Serving other APs as a mesh parent is currently unavailable.'), false);
-		flag('wireless', 'background_scan', _('Background RF scanning'), _('Disable to save resources on small devices.'), true);
+		flag('wireless', 'mesh_uplink', _('Mesh Connect'), _('Allows this AP to connect to a compatible UniFi Mesh Parent over Wi-Fi when Ethernet is unavailable. Also enable Mesh Connect for this AP in UniFi Network.'), false);
+		var parentMesh = flag('wireless', 'mesh_downlink', _('Mesh Parent (experimental)'), _('Keep this AP connected by Ethernet. Enable site meshing and Mesh Parent for this AP in UniFi Network. Turn off Mesh Connect here. When UniFi sends a mesh downlink configuration, the provisioning preview lists a hidden 5 GHz network. Applying that configuration lets a test AP connect to the native LAN over WDS. For this test, connect the child and its clients to the native LAN.'), false);
+		parentMesh.depends('mesh_uplink', '0');
+		flag('wireless', 'background_scan', _('Background RF scanning'), _('Periodically looks for nearby access points to populate Wi-Fi neighbour reports. Background scans skip radios serving clients or a mesh uplink and pause when available RAM falls below the configured limit.'), true);
+		var scanMemory = value('wireless', 'scan_min_memory_mib', _('Minimum available RAM for background scans (MiB)'), _('Leave at 16 MiB for normal operation. Lower this only if background scans are repeatedly skipped and the AP is stable under load. A value of 0 disables the memory check for background scans. The separate provisioning memory check still applies.'), '16');
+		scanMemory.datatype = 'uinteger';
 		flag('wireless', 'ft_verbose', _('Fast roaming trace'), _('Temporary detailed roaming logs.'), false);
 		flag('features', 'locate_beep', _('Locate beep'), _('Only supported on devices with a speaker.'), true);
 		var idle = value('features', 'led_idle', _('Idle LED effect'), _('Rainbow is supported only on compatible RGB hardware.'), null); idle.value('', _('Default')); idle.value('rainbow', _('Rainbow'));

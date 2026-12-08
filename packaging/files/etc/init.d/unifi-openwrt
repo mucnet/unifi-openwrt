@@ -33,10 +33,14 @@ start_service() {
 	config_get inform_every main inform_every 10
 	local inform_trace
 	config_get_bool inform_trace main inform_trace 0
-	local history_keep plan_verbose background_scan
+	local history_keep plan_verbose background_scan scan_min_memory_mib
 	config_get history_keep main history_keep 3
 	config_get_bool plan_verbose main plan_verbose 0
 	config_get_bool background_scan main background_scan 1
+	config_get scan_min_memory_mib main scan_min_memory_mib 16
+	case "$scan_min_memory_mib" in
+		''|*[!0-9]*) scan_min_memory_mib=16 ;;
+	esac
 	config_get led_idle main led_idle ''
 	local led_mapping
 	config_get led_mapping main led_mapping ''
@@ -67,6 +71,7 @@ start_service() {
 	procd_append_param command -history-keep "$history_keep"
 	[ "$plan_verbose" = 1 ] && procd_append_param command -plan-verbose
 	[ "$background_scan" = 0 ] && procd_append_param command -background-scan=false
+	[ "$scan_min_memory_mib" = 16 ] || procd_append_param command -scan-min-memory-mib "$scan_min_memory_mib"
 	[ -n "$led_idle" ] && procd_append_param command -led-idle "$led_idle"
 	[ -n "$led_mapping" ] && procd_append_param command -led-mapping "$led_mapping"
 	[ -n "$led_blackout" ] && procd_append_param command -led-blackout "$led_blackout"

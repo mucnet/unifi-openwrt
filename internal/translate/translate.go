@@ -137,6 +137,7 @@ type Features struct {
 	LegacySlots                      map[int]int
 	LegacyPorts                      map[int]string
 	LegacyDownlinks                  map[int]int
+	MeshDownlink                     bool
 	LegacyProfiles                   bool
 	LegacyAutoTrunk                  bool
 	APAddr                           string // address the daemon reaches the AP on (static IPs must keep it)
@@ -321,8 +322,27 @@ func Plan(cfg Cfg, cur UCI, f Features) Result {
 	radioRates := map[string][]wlanRate{}
 	for _, n := range indices(cfg, "wireless") {
 		w, a := "wireless."+n+".", "aaa."+n+"."
+		if cfg[w+"usage"] == "downlink" && cfg[w+"vwire"] == "enabled" {
+			band := phyBand[cfg[w+"parent"]]
+			sec := f.Sections[cfg[w+"parent"]]
+			if sec == "" {
+				sec = radios[band]
+			}
+			ifs, settings := meshDownlink(cfg, w, a, sec, band, f.MeshDownlink)
+			if settings != nil && !wanted[iface{settings["ssid"], sec}] && (cur["wireless."+ifs] == "" || cur["wireless."+ifs] == "wifi-iface") {
+				wanted[iface{settings["ssid"], sec}] = true
+				if cur["wireless."+ifs] == "" {
+					r.Ops = append(r.Ops, Op{Key: "wireless." + ifs, Value: "wifi-iface"})
+				}
+				for _, op := range diff("wireless."+ifs+".", settings, cur, nil) {
+					op.Secret = strings.HasSuffix(op.Key, ".key")
+					r.Ops = append(r.Ops, op)
+				}
+			}
+			continue
+		}
 		if cfg[w+"usage"] == "uplink" || cfg[w+"vwire"] == "enabled" || cfg[w+"vport"] == "enabled" {
-			r.Notes = append(r.Notes, fmt.Sprintf("wireless.%s: mesh/uplink vap, not translated (serving mesh children is not supported; the wireless uplink is the mesh_uplink watcher)", n))
+			r.Notes = append(r.Notes, fmt.Sprintf("wireless.%s: mesh/uplink vap, not translated (the wireless uplink is handled by the mesh watcher)", n))
 			continue
 		}
 		if cfg[w+"element_adopt"] == "enabled" {

@@ -23,6 +23,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -74,6 +75,7 @@ func main() {
 	flag.BoolVar(&informTrace, "inform-trace", false, "log inform timing and HTTP status without packet contents")
 	flag.BoolVar(&planVerbose, "plan-verbose", false, "log individual provisioning changes (default summary only)")
 	backgroundScan := flag.Bool("background-scan", true, "periodic RF scans (controller-requested scans remain available)")
+	scanMinMemory := flag.Uint("scan-min-memory-mib", 16, "minimum available RAM for local background RF scans, in MiB (0 disables this scan guard)")
 	historyKeep := flag.Int("history-keep", 3, "number of historical controller configs retained on disk (0-20)")
 	modelCode := flag.String("model", "U7PG2", "UniFi model to be adopted as (see -models / -suggest)")
 	listModels := flag.Bool("models", false, "list the UniFi AP models and exit")
@@ -322,6 +324,8 @@ func main() {
 	if ap != nil {
 		prev := snap
 		var lastErr string
+		var lastConfigHash [sha256.Size]byte
+		var cachedConfigInfo openwrt.CfgInfo
 		x.Extra = func() map[string]any {
 			s, err := ap.Collect()
 			if err != nil {
@@ -335,7 +339,12 @@ func main() {
 			}
 			s.UplinkName, s.RearUplink = *uplinkName, model.RearUplinkPort()
 			cfg, _ := os.ReadFile(filepath.Join(*stateDir, "system_cfg.txt"))
-			info := openwrt.InfoFromCfg(string(cfg))
+			hash := sha256.Sum256(cfg)
+			if hash != lastConfigHash {
+				cachedConfigInfo = openwrt.InfoFromCfg(string(cfg))
+				lastConfigHash = hash
+			}
+			info := cachedConfigInfo
 			info.Authorized = map[string]bool{}
 			for m, end := range x.S.Guests {
 				if time.Now().Unix() < end {
@@ -517,7 +526,7 @@ func main() {
 		}
 		if ap != nil {
 			ledUpdate(ap, x)
-			if *backgroundScan && (!ap.IsLocal() || !lowMemory()) {
+			if *backgroundScan && (!ap.IsLocal() || !belowAvailableMemory(*scanMinMemory)) {
 				scans.background(ap)
 			}
 		}

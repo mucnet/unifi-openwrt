@@ -33,6 +33,7 @@ type CfgInfo struct {
 	DevName map[string]string // ssid + "|" + radio name (wifiN) -> athN
 	// GuestWLAN: guest WLAN identities (aaa.N.is_guest). Authorized: guest
 	// MACs the portal let in (filled by the daemon).
+	MeshDownlink map[translate.WLANKey]bool
 	GuestWLAN    map[translate.WLANKey]bool
 	VAPByDevname map[string]translate.WLANKey // unique identities only
 	Authorized   map[string]bool
@@ -160,6 +161,7 @@ func (s *Snapshot) Fields(prev *Snapshot, info CfgInfo, caps map[string]RadioCap
 	}
 
 	var radios, rstats, vaps []map[string]any
+	var meshVAPs []map[string]any
 	var nsta, nextAth, allSat int
 	for i, r := range s.Radios {
 		name := fmt.Sprintf("wifi%d", i)
@@ -223,6 +225,28 @@ func (s *Snapshot) Fields(prev *Snapshot, info CfgInfo, caps map[string]RadioCap
 				vname = fmt.Sprintf("ath%d", nextAth-1)
 				m["uplink"] = vname
 				vaps = append(vaps, uplinkVAP(vname, name, r, v, s.Neighbours()))
+				continue
+			}
+			if info.MeshDownlink[translate.WLANKey{SSID: v.SSID, Radio: name}] && v.Mode == "Master" {
+				row := map[string]any{
+					"name": vname, "radio_name": name, "radio": r.Band,
+					"essid": v.SSID, "bssid": v.BSSID, "channel": r.Channel,
+					"state": "RUN", "up": true, "usage": "downlink", "is_wds": true,
+					"rx_bytes": v.Stats["rx_bytes"], "tx_bytes": v.Stats["tx_bytes"],
+					"rx_packets": v.Stats["rx_packets"], "tx_packets": v.Stats["tx_packets"],
+				}
+				children := make([]map[string]any, 0, len(v.Stations))
+				for _, child := range v.Stations {
+					children = append(children, map[string]any{
+						"mac": child.MAC, "authorized": child.Authorized, "signal": child.Signal,
+						"rssi": child.Signal - child.Noise, "noise": child.Noise,
+						"rx_bytes": child.RxBytes, "tx_bytes": child.TxBytes,
+						"rx_packets": child.RxPackets, "tx_packets": child.TxPackets,
+						"rx_rate": child.RxRate, "tx_rate": child.TxRate, "uptime": child.Connected,
+					})
+				}
+				row["sta_table"], row["num_sta"] = children, len(children)
+				meshVAPs = append(meshVAPs, row)
 				continue
 			}
 			guest := info.GuestWLAN[translate.WLANKey{SSID: v.SSID, Radio: name}]
@@ -332,6 +356,12 @@ func (s *Snapshot) Fields(prev *Snapshot, info CfgInfo, caps map[string]RadioCap
 	m["radio_table"] = radios
 	m["radio_table_stats"] = rstats
 	m["vap_table"] = vaps
+	if meshVAPs != nil || len(info.MeshDownlink) != 0 {
+		if meshVAPs == nil {
+			meshVAPs = []map[string]any{}
+		}
+		m["vwire_vap_table"] = meshVAPs
+	}
 	m["num_sta"] = nsta
 	m["user-num_sta"] = nsta
 	m["stat"] = map[string]any{"user-num_sta": nsta}
@@ -528,6 +558,8 @@ func pct(a, b int64) int {
 // InfoFromCfg reads WLAN ids and VAP device names from a system_cfg text.
 func InfoFromCfg(systemCfg string) CfgInfo {
 	info := CfgInfo{IDs: WLANIDs(systemCfg), DevName: map[string]string{}, GuestWLAN: map[translate.WLANKey]bool{}, VAPByDevname: map[string]translate.WLANKey{}}
+	info.MeshDownlink = map[translate.WLANKey]bool{}
+	cfg := translate.ParseCfg(systemCfg)
 	ambiguous := map[string]bool{}
 	f := map[string]map[string]string{}
 	for _, line := range strings.Split(systemCfg, "\n") {
@@ -545,6 +577,10 @@ func InfoFromCfg(systemCfg string) CfgInfo {
 		if w["ssid"] != "" && w["parent"] != "" && w["devname"] != "" {
 			info.DevName[w["ssid"]+"|"+w["parent"]] = w["devname"]
 			key := translate.WLANKey{SSID: w["ssid"], Radio: w["parent"]}
+			if cfg["mesh.status"] == "enabled" && w["usage"] == "downlink" && w["vwire"] == "enabled" &&
+				w["status"] == "enabled" && w["wds"] == "enabled" && w["ssid"] == cfg["mesh.essid"] {
+				info.MeshDownlink[key] = true
+			}
 			if old, exists := info.VAPByDevname[w["devname"]]; exists && old != key {
 				ambiguous[w["devname"]] = true
 			}
@@ -554,7 +590,7 @@ func InfoFromCfg(systemCfg string) CfgInfo {
 	for name := range ambiguous {
 		delete(info.VAPByDevname, name)
 	}
-	for _, key := range translate.GuestPolicy(translate.ParseCfg(systemCfg)).WLANs {
+	for _, key := range translate.GuestPolicy(cfg).WLANs {
 		info.GuestWLAN[key] = true
 	}
 	return info

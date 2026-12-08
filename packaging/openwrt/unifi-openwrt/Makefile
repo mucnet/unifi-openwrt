@@ -109,7 +109,7 @@ for f in /tmp/unifi-rollback-*.sh; do
 done
 uci set unifi-openwrt.main.apply=0 || exit 1
 uci commit unifi-openwrt || exit 1
-if [ -x /etc/init.d/unifi-openwrt ]; then
+if [ -x /etc/init.d/unifi-openwrt ] && pidof uow >/dev/null 2>&1; then
 	/etc/init.d/unifi-openwrt stop || true
 fi
 for i in 1 2 3 4 5; do

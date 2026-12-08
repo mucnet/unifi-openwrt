@@ -517,7 +517,11 @@ func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) 
 // only compiled in with CONFIG_WNM_AP). bss_transition must be a whole
 // string: a wpad without WNM still holds "bss_transition_request" and
 // friends, and hostapd then rejects the bss_transition line.
-const featureScript = `b=$(readlink -f "$(command -v hostapd)"); [ -n "$b" ] || exit 0
+const featureScript = `if [ "$(uci -q get unifi-openwrt.main.mesh_downlink)" = 1 ] &&
+   [ "$(uci -q get unifi-openwrt.main.mesh_uplink)" != 1 ]; then
+	echo mesh-downlink
+fi
+b=$(readlink -f "$(command -v hostapd)"); [ -n "$b" ] || exit 0
 hostapd -v11r >/dev/null 2>&1 && echo 11r
 grep -q -a rrm_neighbor_report "$b" && echo 11k
 tr '\0' '\n' < "$b" | grep -qx bss_transition && echo 11v
@@ -534,7 +538,7 @@ func (cl *Client) FeaturesForModel(rear int, uplink string) translate.Features {
 	for _, l := range strings.Fields(string(out)) {
 		has[l] = true
 	}
-	f := translate.Features{K: has["11k"], V: has["11v"], R: has["11r"]}
+	f := translate.Features{K: has["11k"], V: has["11v"], R: has["11r"], MeshDownlink: has["mesh-downlink"]}
 	if snap, err := cl.Collect(); err == nil {
 		f.Phys, f.Sections, f.TxPower = snap.RadioNames(), snap.RadioSections(), snap.RadioTxPower()
 		if p := snap.gatewayPort(); p != nil && p.Switch != "" && len(p.SwitchCPU) == 1 {

@@ -35,3 +35,12 @@ agent tends to get wrong.
   to keep an AP reachable.
 - Never write to a UniFi controller from a test or a tool. The daemon talks
   to it as a device only.
+
+## Fork development and device acceptance
+
+- Read [the Archer acceptance matrix](docs/archer-r14-acceptance.md) before changing legacy VLAN provisioning, mesh or diagnostic output. Record the exact daemon APK, LuCI APK, OpenWrt and controller versions for each new hardware run.
+- Keep hardware-switch VLAN indices, physical jack labels and UniFi port indices distinct. Check native PVID and tagged membership, especially on the management uplink. Do not rely on Linux bridge counters to see traffic switched entirely in hardware.
+- Test Mesh Parent and Mesh Connect independently. Keep the parent wired and check association, management DHCP, native-LAN client traffic and controller topology. Require separate evidence for tagged VLANs.
+- On small devices, distinguish available system memory from daemon RSS. Background scan, provisioning and APK installation have independent guards. Check behavior after a failed upgrade preflight and preserve rollback and protected configuration backups.
+- Build the daemon for the target architecture and LuCI as a separate noarch package. Run the LuCI regression tests, verify the APKs, and check the archive checksums and install script together. Cite only the tests that ran and record environment-blocked tests.
+- Before opening upstream PRs, compare existing issues and changes, especially per-port VLAN support. Keep the fork release branch and upstream topic branches separate.

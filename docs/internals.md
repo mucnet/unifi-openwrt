@@ -797,8 +797,7 @@ the parent in the UniFi. Code: `internal/openwrt/mesh.go`,
 With site meshing on (`connectivity.enabled`), system_cfg carries
 `mesh.status=enabled`, `mesh.version=3`, `mesh.essid=vwire-<hex>` and a
 hidden VAP (`vwireap<N>`, `usage=downlink`, `wds=enabled`, `vwire=enabled`)
-whose `aaa.N` holds WPA2-PSK/CCMP and the mesh passphrase. The translator does
-not create that VAP: Serving mesh children is not built.
+whose `aaa.N` holds WPA2-PSK/CCMP and the mesh passphrase. With local `mesh_downlink=1` and `mesh_uplink=0`, the translator can provision a matching enabled 5 GHz WPA2/WDS downlink on the native LAN. The inform reports the downlink and its stations in `vwire_vap_table`. See the [Archer test matrix](archer-r14-acceptance.md) for hardware acceptance.
 
 ### The watcher
 
@@ -872,7 +871,7 @@ AP joins only that parent's BSSIDs; empty = Auto. Built and unit-tested,
 
 ### Not built
 
-- Serving mesh children (the downlink `vwire` VAP).
+- Tagged VLAN forwarding over the mesh downlink. Native LAN forwarding and topology still need a genuine UniFi child test.
 - VLANs over the mesh uplink (`vwireap<N>.<vid>` bridge ports).
 
 ## VLANs

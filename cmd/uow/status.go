@@ -128,10 +128,17 @@ func availableMemoryKiB(raw string) int64 {
 // Apply is intentionally conservative on low-RAM targets. An unavailable
 // kernel metric is not treated as zero RAM (older systems may lack it).
 func lowMemory() bool {
+	return belowAvailableMemory(16)
+}
+
+func belowAvailableMemory(minMiB uint) bool {
+	if minMiB == 0 {
+		return false
+	}
 	b, err := os.ReadFile("/proc/meminfo")
 	if err != nil {
 		return false
 	}
 	n := availableMemoryKiB(string(b))
-	return n >= 0 && n < 16*1024
+	return n >= 0 && uint(n/1024) < minMiB
 }

@@ -13,7 +13,7 @@ assert.deepEqual(Object.keys(acl['luci-app-unifi-openwrt'].read.ubus), ['luci.un
 assert.deepEqual(acl['luci-app-unifi-openwrt'].write, {uci:['unifi-openwrt']});
 
 const values = {};
-const form = {Map: function() { this.section = () => ({tab(){},taboption(tab, type, key){ const o={choices:[],value(k,v){this.choices.push([k,v]);}};values[key]=o;return o; }}); this.render = () => values; }};
+const form = {Map: function() { this.section = () => ({tab(){},taboption(tab, type, key){ const o={choices:[],depends(){},value(k,v){this.choices.push([k,v]);}};values[key]=o;return o; }}); this.render = () => values; }};
 const E = (tag, attrs, children) => ({tag,attrs,children});
 const view = {extend: obj => obj};
 String.prototype.format = function(s) { return this.replace('%s', String(s)); };

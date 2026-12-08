@@ -22,13 +22,25 @@ if [ "$#" -eq 2 ]; then
 		id=${f#/tmp/unifi-rollback-}; id=${id%.sh}
 		[ -f "/tmp/unifi-ok-$id" ] || { echo 'Provisioning rollback pending; upgrade canceled'; exit 1; }
 	done
-	uci set unifi-openwrt.main.apply=0
-	uci commit unifi-openwrt
-	/etc/init.d/unifi-openwrt stop || true
+	service=/etc/init.d/unifi-openwrt
+	was_running=0
+	if pidof uow >/dev/null 2>&1; then
+		was_running=1
+		"$service" stop
+	fi
+	resume_on_abort() {
+		if [ "$was_running" = 1 ]; then
+			"$service" start || echo 'Could not restart the previous service' >&2
+		fi
+	}
+	trap resume_on_abort EXIT
 	for i in 1 2 3 4 5; do pidof uow >/dev/null 2>&1 || break; sleep 1; done
 	if pidof uow >/dev/null 2>&1; then echo 'Daemon still running; upgrade canceled'; exit 1; fi
 	available=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
-	if [ -n "$available" ] && [ "$available" -lt 16384 ]; then echo 'Less than 16 MiB available RAM; upgrade canceled'; exit 1; fi
+	if [ -n "$available" ] && [ "$available" -lt 16384 ]; then
+		echo "Upgrade canceled: ${available} KiB available after stopping uow; need 16384 KiB" >&2
+		exit 1
+	fi
 	backup_dir=$(mktemp -d /tmp/uow-backup.XXXXXX)
 	chmod 700 "$backup_dir"
 	sysupgrade -b "$backup_dir/config.tar.gz"
@@ -36,7 +48,10 @@ if [ "$#" -eq 2 ]; then
 	echo "Private configuration backup: $backup_dir/config.tar.gz (copy off-device securely)"
 	free
 	df -k /overlay /tmp
+	uci set unifi-openwrt.main.apply=0
+	uci commit unifi-openwrt
 	sync
+	trap - EXIT
 	apk add --allow-untrusted "$pkg"
 	[ "$(uci -q get unifi-openwrt.main.apply)" = 0 ] || { echo 'Provisioning not disabled; service will not be started by this script'; exit 1; }
 	if [ "$(uci -q get unifi-openwrt.main.enabled || true)" = 1 ]; then
@@ -55,7 +70,7 @@ df -k /overlay /tmp
 du -k /usr/bin/uow
 du -sk /etc/unifi-openwrt/state /etc/unifi-openwrt/state/system_cfg.history 2>/dev/null || true
 printf '\n=== Settings (non-secret) ===\n'
-for key in enabled apply apply_snmp legacy_auto_trunk legacy_port_profiles history_keep plan_verbose background_scan inform_trace led_locate; do
+for key in enabled apply apply_snmp legacy_auto_trunk legacy_port_profiles history_keep plan_verbose background_scan scan_min_memory_mib inform_trace led_locate; do
 	printf '%s=%s\n' "$key" "$(uci -q get unifi-openwrt.main.$key || echo default)"
 done
 printf '\n=== Runtime ===\n'
@@ -68,6 +83,24 @@ if [ -s /etc/unifi-openwrt/state/system_cfg.txt ]; then
 	uow -validate /etc/unifi-openwrt/state/system_cfg.txt && echo 'preflight=PASS' || echo 'preflight=BLOCKED'
 else
 	echo 'preflight=NO_CONTROLLER_CONFIG'
+fi
+printf '\n=== Mesh downlink inventory (no SSIDs or keys) ===\n'
+if [ -s /etc/unifi-openwrt/state/system_cfg.txt ]; then
+	awk -F= '
+		$1 == "mesh.status" { enabled = ($2 == "enabled") }
+		$1 ~ /^wireless\.[0-9]+\.usage$/ && $2 == "downlink" {
+			split($1, key, "."); downlink[key[2]] = 1
+		}
+		$1 ~ /^wireless\.[0-9]+\.(vwire|wds|status)$/ {
+			split($1, key, "."); settings[key[2], key[3]] = ($2 == "enabled")
+		}
+		END {
+			printf "controller_mesh_enabled=%d\n", enabled
+			for (row in downlink)
+				printf "row=%s enabled=%d vwire=%d wds=%d\n", row, settings[row,"status"], settings[row,"vwire"], settings[row,"wds"]
+		}' /etc/unifi-openwrt/state/system_cfg.txt
+else
+	echo 'No controller configuration received'
 fi
 printf '\n=== Hardware VLAN table (no MAC inventory) ===\n'
 if command -v swconfig >/dev/null 2>&1; then
