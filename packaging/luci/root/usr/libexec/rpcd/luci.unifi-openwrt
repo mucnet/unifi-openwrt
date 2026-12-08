@@ -2,7 +2,29 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Fixed, read-only RPC methods. Never execute browser-supplied commands or
 # expose an arbitrary path, raw system_cfg, adoption state or credentials.
+cache=/var/run/luci-unifi-openwrt-diag
 case "$1" in
+collect)
+	umask 077
+	mkdir "$cache/lock" 2>/dev/null || exit 0
+	trap 'rm -f "$cache/result.$$"; rmdir "$cache/lock"' EXIT
+	trap 'exit 1' HUP INT TERM
+	. /usr/share/libubox/jshn.sh
+	json_init
+	json_add_string hardware "$(/usr/bin/uow -doctor 2>&1 | head -c 8192)"
+	if command -v apk >/dev/null 2>&1; then
+		packages=$(apk list --installed 2>/dev/null | grep -E '^(wpad|hostapd|usteer|tc|ip-bridge|snmpd|lldpd)' | head -n 30)
+	else
+		packages=$(opkg list-installed 2>/dev/null | grep -E '^(wpad|hostapd|usteer|tc|ip-bridge|snmpd|lldpd)' | head -n 30)
+	fi
+	json_add_string packages "$packages"
+	if [ -s /etc/unifi-openwrt/state/system_cfg.txt ]; then
+		json_add_string preview "$(/usr/bin/uow -validate /etc/unifi-openwrt/state/system_cfg.txt 2>&1 | head -c 8192)"
+	else
+		json_add_string preview 'No controller configuration received yet.'
+	fi
+	json_dump > "$cache/result.$$" && mv "$cache/result.$$" "$cache/result"
+	;;
 list)
 	printf '%s\n' '{"status":{},"models":{},"diagnostics":{},"logs":{}}'
 	;;
@@ -24,20 +46,17 @@ call)
 		json_dump
 		;;
 	diagnostics)
-		json_init
-		json_add_string hardware "$(/usr/bin/uow -doctor 2>&1 | head -c 8192)"
-		if command -v apk >/dev/null 2>&1; then
-			packages=$(apk list --installed 2>/dev/null | grep -E '^(wpad|hostapd|usteer|tc|ip-bridge|snmpd|lldpd)' | head -n 30)
+		umask 077
+		mkdir -p "$cache" || exit 1
+		now=$(date +%s)
+		mtime=$(stat -c %Y "$cache/result" 2>/dev/null || echo 0)
+		if [ -s "$cache/result" ] && [ "$now" -ge "$mtime" ] && [ $((now-mtime)) -lt 60 ]; then
+			cat "$cache/result"
 		else
-			packages=$(opkg list-installed 2>/dev/null | grep -E '^(wpad|hostapd|usteer|tc|ip-bridge|snmpd|lldpd)' | head -n 30)
+			# rpcd waits for closed pipes; the worker must inherit none.
+			sh "$0" collect </dev/null >/dev/null 2>&1 &
+			printf '%s\n' '{"pending":true}'
 		fi
-		json_add_string packages "$packages"
-		if [ -s /etc/unifi-openwrt/state/system_cfg.txt ]; then
-			json_add_string preview "$(/usr/bin/uow -validate /etc/unifi-openwrt/state/system_cfg.txt 2>&1 | head -c 8192)"
-		else
-			json_add_string preview 'No controller configuration received yet.'
-		fi
-		json_dump
 		;;
 	logs)
 		json_init
