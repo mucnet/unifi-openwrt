@@ -19,16 +19,25 @@ const view = {extend: obj => obj};
 String.prototype.format = function(s) { return this.replace('%s', String(s)); };
 function make(name, response, fail=false) {
 	const rpc = {declare: () => () => fail ? Promise.reject(new Error('test failure')) : Promise.resolve(response)};
-	return new Function('view','form','rpc','E','_','poll','dom', fs.readFileSync(path.join(views,name+'.js'),'utf8'))(view,form,rpc,E,s=>s,{add(){}},{content(){}});
+	const uci = {load: () => Promise.resolve(), get: (pkg, section, key) => key === 'inform_url' ? 'https://test:secret@192.0.2.1:8080/inform?token=hidden' : '10'};
+	const L = {url: p => '/cgi-bin/luci/' + p};
+	return new Function('view','form','rpc','E','_','poll','dom','uci','L', fs.readFileSync(path.join(views,name+'.js'),'utf8'))(view,form,rpc,E,s=>s,{add(){}},{content(){}},uci,L);
 }
 (async () => {
 	const settings = make('settings', {text:'U7IW  UniFi AP-AC-In Wall  Wi-Fi 5  ng+na\nUHDIW  UniFi HD In Wall  Wi-Fi 5 ng+na\nU6IW  UniFi U6 In Wall  Wi-Fi 6 ng+na'});
 	settings.render(await settings.load());
 	assert.equal(values.model.choices.length,3);
 	assert.ok(values.ssh_port && values.locate_beep && values.profile_caps && values.ft_verbose);
-	const status = make('status', {status:JSON.stringify({running:true,adopted:true,updated:new Date().toISOString(),system_uptime_seconds:42})});
+	assert.equal(values.wlan_vlan_map.rows, 7);
+	const status = make('status', {status:JSON.stringify({running:true,adopted:true,provisioning:'preview',updated:new Date().toISOString(),system_uptime_seconds:47898})});
 	const rendered = JSON.stringify(status.render(await status.load()));
-	assert.match(rendered,/Running/); assert.match(rendered,/42 seconds/);
+	assert.match(rendered,/Running/);
+	assert.match(rendered,/13 h 18 min 18 s/);
+	assert.match(rendered,/Preview only/);
+	assert.match(rendered,/https:\/\/192\.0\.2\.1:8080\/inform/);
+	assert.doesNotMatch(rendered,/secret|hidden|Proposed operations/);
+	const stopped = make('status', {status:JSON.stringify({running:false,updated:'2020-01-01T00:00:00Z'})});
+	assert.match(JSON.stringify(stopped.render(await stopped.load())),/Stopped/);
 	const failed = make('status', {}, true);
 	assert.match(JSON.stringify(failed.render(await failed.load())),/Cannot read runtime status/);
 	const noStatus = make('status', {status:''});

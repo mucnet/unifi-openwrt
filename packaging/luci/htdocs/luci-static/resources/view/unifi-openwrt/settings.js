@@ -41,12 +41,12 @@ return view.extend({
 		});
 		if (!count) { model.description = _('Model catalogue unavailable. Enter an existing model code; verify the RPC service in Diagnostics.'); model.value('U7PG2', 'U7PG2'); }
 		value('general', 'hostname', _('Local device name'), _('Optional name before the controller assigns one.'), null);
-		flag('general', 'apply', _('Apply controller settings'), _('Enable only after reviewing a successful provisioning preflight. This may reload Wi-Fi and networking. Monitoring works with this disabled.'), false);
+		flag('general', 'apply', _('Apply UniFi configuration'), _('Off: the AP stays adopted, reports status, and previews changes. On: the daemon writes supported UniFi settings into OpenWrt, including SSIDs, radio settings and VLAN bridges. Applying can reload Wi-Fi and networking. Review Diagnostics first and use wired management access.'), false);
 		flag('features', 'apply_snmp', _('Manage SNMP independently'), _('Requires an installed SNMP agent and explicit controller credentials.'), false);
 		flag('features', 'snmp_temperature', _('SNMP temperature extension'), _('Expose available hardware temperature sensors via the optional SNMP extension.'), false);
 		flag('wireless', 'profile_caps', _('Model capability profile'), _('Report the model profile; hardware limitations still apply.'), true);
 		flag('wireless', 'ft_relay', _('Fast roaming relay'), _('Supports compatible 802.11r configuration. See Diagnostics for hostapd capabilities.'), true);
-		flag('wireless', 'mesh_uplink', _('Wireless mesh uplink'), _('Optional; verify hardware and controller compatibility before enabling.'), false);
+		flag('wireless', 'mesh_uplink', _('Wireless mesh uplink'), _('Allows this AP to connect to a compatible UniFi mesh parent over Wi-Fi. Serving other APs as a mesh parent is currently unavailable.'), false);
 		flag('wireless', 'background_scan', _('Background RF scanning'), _('Disable to save resources on small devices.'), true);
 		flag('wireless', 'ft_verbose', _('Fast roaming trace'), _('Temporary detailed roaming logs.'), false);
 		flag('features', 'locate_beep', _('Locate beep'), _('Only supported on devices with a speaker.'), true);
@@ -56,10 +56,11 @@ return view.extend({
 		value('features', 'led_blackout', _('LED blackout'), _('Use all or comma-separated activity LED names; empty leaves activity LEDs alone.'), null);
 		value('advanced', 'led_mapping', _('Status LED mapping'), _('Optional comma-separated sysfs names. Empty selects automatically.'), null);
 		flag('advanced', 'legacy_auto_trunk', _('Automatic legacy VLAN trunks'), _('Opt in only after checking upstream tagged VLAN allowance. Existing management membership is preserved.'), false);
-		var map = value('advanced', 'wlan_vlan_map', _('Explicit WLAN VLAN mapping'), _('Optional JSON array of id, ssid and vlan (0 means native); only required when controller bridge memberships are ambiguous.'), null);
+		var map = s.taboption('advanced', form.TextValue, 'wlan_vlan_map', _('Explicit WLAN VLAN mapping'), _('Optional JSON array of id, ssid and vlan (0 means native). Use only when controller bridge memberships are ambiguous.'));
+		map.rows = 7;
 		map.validate = function(section_id, v) {
 			if (!v) return true;
-			try { var rows = JSON.parse(v), ids = {}; if (!Array.isArray(rows)) throw 0; for (var i = 0; i < rows.length; i++) { var r = rows[i]; if (!r || typeof r.id !== 'string' || !r.id || typeof r.ssid !== 'string' || !r.ssid || !Number.isInteger(r.vlan) || r.vlan < 0 || r.vlan > 4094 || Object.prototype.hasOwnProperty.call(ids, r.id)) throw 0; ids[r.id] = true; } return true; }
+			try { var rows = JSON.parse(v), ids = Object.create(null); if (!Array.isArray(rows)) throw 0; for (var i = 0; i < rows.length; i++) { var r = rows[i]; if (!r || typeof r.id !== 'string' || !r.id || typeof r.ssid !== 'string' || !r.ssid || !Number.isInteger(r.vlan) || r.vlan < 0 || r.vlan > 4094 || Object.prototype.hasOwnProperty.call(ids, r.id)) throw 0; ids[r.id] = true; } return true; }
 			catch (e) { return _('Enter a valid JSON WLAN mapping with unique IDs and VLANs from 0 to 4094.'); }
 		};
 		value('advanced', 'uplink_port', _('Uplink override'), _('Normally discovered automatically. Leave empty unless needed.'), null);

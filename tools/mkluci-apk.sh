@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 APK=${APK:-$HOME/.local/opt/apk-tools/bin/apk}
-VERSION=${VERSION:-0.1.1-r1}
+VERSION=${VERSION:-0.1.2-r1}
 OUT=${OUT:-dist/apk}
 pkg=luci-app-unifi-openwrt
 work=$(mktemp -d)
