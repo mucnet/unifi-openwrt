@@ -26,5 +26,6 @@ v3. To use the LuCI SDK, place the contents of `packaging/luci` at
 
 Acceptance: check menu, permissions, status with daemon stopped and running,
 invalid URL/mapping input, Save/Apply, persisted configuration after reboot,
-and removal without affecting the core or adoption. The browser interface
-has not yet been tested on hardware.
+and removal without affecting the core or adoption. The Archer C7 v5 user
+completed a visual LuCI smoke test on OpenWrt 25.12.6 with LuCI 0.1.2-r1.
+Settings changes and UniFi provisioning still need hardware verification.

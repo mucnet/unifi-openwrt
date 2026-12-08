@@ -36,6 +36,7 @@ function make(name, response, fail=false) {
 	assert.match(rendered,/Preview only/);
 	assert.match(rendered,/https:\/\/192\.0\.2\.1:8080\/inform/);
 	assert.doesNotMatch(rendered,/secret|hidden|Proposed operations/);
+	assert.doesNotMatch(rendered,/View uow logs|unifi-openwrt\/logs/);
 	const stopped = make('status', {status:JSON.stringify({running:false,updated:'2020-01-01T00:00:00Z'})});
 	assert.match(JSON.stringify(stopped.render(await stopped.load())),/Stopped/);
 	const failed = make('status', {}, true);

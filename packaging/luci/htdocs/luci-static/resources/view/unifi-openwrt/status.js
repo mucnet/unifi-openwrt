@@ -88,7 +88,6 @@ return view.extend({
 		var panel = E('div', {}, [renderStatus(s)]);
 		poll.add(function() { return readStatus().then(function(next) { dom.content(panel, renderStatus(next)); }); }, 10);
 		return E('div', {}, [E('h2', {}, _('UniFi OpenWrt status')),
-			E('p', {}, E('a', { 'class': 'btn', href: L.url('admin/services/unifi-openwrt/logs') }, _('View uow logs'))),
 			panel]);
 	},
 	handleSave: null,
