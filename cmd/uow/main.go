@@ -107,6 +107,7 @@ func main() {
 		apHost = h
 	}
 	uplinkPort = *uplinkName
+	provisioningModel = *modelCode
 	log.SetFlags(log.Ldate | log.Ltime)
 	if *listModels {
 		for _, m := range models.All() {
@@ -147,7 +148,7 @@ func main() {
 			fmt.Println(portProfilesPending)
 		}
 		for _, op := range result.Ops {
-			if strings.HasPrefix(op.Key, "network.uowtrunk") || strings.HasPrefix(op.Key, "network.uowvlan") || strings.HasPrefix(op.Key, "wireless.") && strings.HasSuffix(op.Key, ".network") {
+			if result.SwitchCheck != nil && strings.HasPrefix(op.Key, "network.") || strings.HasPrefix(op.Key, "network.uowtrunk") || strings.HasPrefix(op.Key, "network.uowvlan") || strings.HasPrefix(op.Key, "wireless.") && strings.HasSuffix(op.Key, ".network") {
 				fmt.Println(op.String())
 			}
 		}
@@ -842,7 +843,7 @@ func syncACLs(ap *openwrt.Client, r translate.Result, blocked []string) {
 // AP and, when apply is set, applies them with an automatic rollback that is
 // cancelled only if the radios come back, the controller can still be
 // reached (a daemon on the AP) and the console stays healthy.
-const portProfilesPending = "PORT PROFILES: controller settings received but Ethernet port changes are unsupported by this build"
+const portProfilesPending = "PORT PROFILES: controller settings received; Ethernet profiles are pending"
 
 func syncAP(ap *openwrt.Client, cfgPath string, apply bool, api *unifiapi.Client, base unifiapi.Health, informURL string, blocked []string) {
 	if currentStatus != nil {
@@ -895,7 +896,7 @@ func syncAP(ap *openwrt.Client, cfgPath string, apply bool, api *unifiapi.Client
 	sig := netSig(r.Ops)
 	if old, err := os.ReadFile(refused); err == nil && sig != "" && string(old) == sig {
 		for _, op := range r.Ops {
-			if strings.HasPrefix(op.Key, "network.uow") {
+			if r.SwitchCheck != nil || strings.HasPrefix(op.Key, "network.uow") {
 				provisionStatus("previously-refused", len(r.Ops))
 				log.Printf("PROVISIONING BLOCKED: previously refused network changes include WLAN VLAN dependencies")
 				return
@@ -1008,8 +1009,13 @@ func syncAP(ap *openwrt.Client, cfgPath string, apply bool, api *unifiapi.Client
 				newVLANs = append(newVLANs, op.Value)
 			}
 		}
-		if len(newVLANs) > 0 {
+		if len(newVLANs) > 0 || r.SwitchCheck != nil {
 			live := ap.Features()
+			if check := r.SwitchCheck; check != nil {
+				if err := ap.VerifySwitch(*check, live); err != nil {
+					ok, why = false, err.Error()
+				}
+			}
 			for _, vid := range newVLANs {
 				if live.LegacyVLANPaths[vid] == "" {
 					ok, why = false, "new legacy trunk not confirmed after reload: VLAN "+vid
@@ -1089,6 +1095,8 @@ func appliedMsg(id, how string) string {
 	return fmt.Sprintf("apply %s: committed, reloading; %s", id, check)
 }
 
+var provisioningModel string
+
 func plan(ap *openwrt.Client, cfgPath string) (translate.Result, error) {
 	cfg, err := os.ReadFile(cfgPath)
 	if err != nil {
@@ -1098,7 +1106,18 @@ func plan(ap *openwrt.Client, cfgPath string) (translate.Result, error) {
 	if err != nil {
 		return translate.Result{}, fmt.Errorf("reading the AP's uci: %w", err)
 	}
-	f := ap.Features()
+	modelCode := provisioningModel
+	if flag.Lookup("validate").Value.String() != "" {
+		if raw, err := ap.Run("uci -q get unifi-openwrt.main.model"); err == nil && strings.TrimSpace(string(raw)) != "" {
+			modelCode = strings.TrimSpace(string(raw))
+		}
+	}
+	model, known := models.Lookup(modelCode)
+	f := ap.FeaturesForModel(model.RearUplinkPort(), uplinkPort)
+	if known {
+		raw, _ := ap.Run("uci -q get unifi-openwrt.main.legacy_port_profiles || true")
+		f.LegacyProfiles = strings.TrimSpace(string(raw)) == "1"
+	}
 	if raw, err := ap.Run("uci -q get unifi-openwrt.main.legacy_auto_trunk || true"); err == nil {
 		f.LegacyAutoTrunk = strings.TrimSpace(string(raw)) == "1"
 	}
@@ -1326,17 +1345,20 @@ func syncLimits(ap *openwrt.Client, cfgPath string, apply bool) {
 	}
 	lims := translate.QoSLimits(translate.ParseCfg(string(b)))
 	var ifl []openwrt.IfLimit
+	var skipped int
 	if len(lims) > 0 {
 		snap, err := ap.Collect()
 		if err != nil {
 			log.Printf("limits: %v", err)
 			return
 		}
-		var skipped int
 		ifl, skipped = snap.ResolveLimits(openwrt.InfoFromCfg(string(b)), lims)
 		if skipped > 0 {
 			log.Printf("LIMITS: skipped %d unresolved or conflicting VAP limit(s)", skipped)
 		}
+	}
+	if currentStatus != nil {
+		currentStatus.UnresolvedLimits = skipped
 	}
 	if !apply {
 		log.Printf("LIMITS (log-only): %+v", ifl)

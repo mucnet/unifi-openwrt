@@ -1174,3 +1174,5 @@ OpenWrt 25.12.6 (TP-Link OnHub) and a UniFi Express 7, WPA2/WPA3 WLAN:
 
 Switch: `option ft_relay '0'` in `/etc/config/unifi-openwrt`;
 `option ft_verbose '1'` logs every relayed frame.
+
+The runtime status field `unresolved_rate_limits` counts controller limit rows with ambiguous aliases, conflicting rates, or missing live WLAN interfaces. LuCI displays the count when it is positive.

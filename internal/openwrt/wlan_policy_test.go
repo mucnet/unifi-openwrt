@@ -52,7 +52,44 @@ aaa.3.is_guest=true
 	limits, skipped = s.ResolveLimits(info, []translate.VAPLimit{
 		{Devname: "wifi2", DownKbps: 10000}, {Devname: "wifi2", DownKbps: 100000},
 	})
-	if len(limits) != 0 || skipped != 1 {
+	if len(limits) != 0 || skipped != 2 {
 		t.Fatalf("conflicting limits: %v, skipped %d", limits, skipped)
+	}
+	limits, skipped = (&Snapshot{}).ResolveLimits(info, []translate.VAPLimit{
+		{Devname: "wifi2", DownKbps: 10000},
+	})
+	if len(limits) != 0 || skipped != 1 {
+		t.Fatalf("missing live interface: %v, skipped %d", limits, skipped)
+	}
+}
+
+func TestQoSWithCorroboratedIDs(t *testing.T) {
+	cfg := translate.ParseCfg(`qos.status=enabled
+wireless.1.devname=wifi1
+wireless.1.parent=wifi0
+wireless.1.ssid=TestIoT
+wireless.1.id=3
+wireless.2.devname=wifi1
+wireless.2.parent=wifi1
+wireless.2.ssid=TestGuest
+wireless.2.id=4
+qos.vap.1.id=3
+qos.vap.1.devname=wifi1
+qos.vap.1.dwnlink.maxspeed=10000
+qos.vap.2.id=4
+qos.vap.2.devname=wifi1
+qos.vap.2.dwnlink.maxspeed=100000`)
+	s := Snapshot{Radios: []Radio{
+		{VAPs: []Radio{{Iface: "ap-a", SSID: "TestIoT", Mode: "Master"}}},
+		{VAPs: []Radio{{Iface: "ap-b", SSID: "TestGuest", Mode: "Master"}}},
+	}}
+	got, skipped := s.ResolveLimits(CfgInfo{}, translate.QoSLimits(cfg))
+	if skipped != 0 || !reflect.DeepEqual(got, []IfLimit{{"ap-a", 10000, 0}, {"ap-b", 100000, 0}}) {
+		t.Fatalf("limits %v skipped %d", got, skipped)
+	}
+	cfg["qos.vap.1.id"] = "4"
+	got, skipped = s.ResolveLimits(CfgInfo{}, translate.QoSLimits(cfg))
+	if len(got) != 0 || skipped != 2 {
+		t.Fatalf("mismatched row identity: %v skipped %d", got, skipped)
 	}
 }

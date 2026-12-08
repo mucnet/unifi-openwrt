@@ -23,17 +23,23 @@ func (s *Snapshot) ResolveLimits(info CfgInfo, limits []translate.VAPLimit) ([]I
 	byWLAN := s.APInterfacesByWLAN()
 	byIface := map[string]IfLimit{}
 	conflict := map[string]bool{}
+	counts := map[string]int{}
 	skipped := 0
 	for _, l := range limits {
 		key, ok := info.VAPByDevname[l.Devname]
+		if l.WLAN.SSID != "" {
+			key, ok = l.WLAN, true
+		}
 		if !ok {
 			skipped++
 			continue
 		}
 		iface := byWLAN[key]
 		if iface == "" {
+			skipped++
 			continue
 		}
+		counts[iface]++
 		limit := IfLimit{Ifname: iface, DownKbps: l.DownKbps, UpKbps: l.UpKbps}
 		if old, exists := byIface[iface]; exists && old != limit {
 			conflict[iface] = true
@@ -43,7 +49,7 @@ func (s *Snapshot) ResolveLimits(info CfgInfo, limits []translate.VAPLimit) ([]I
 	var result []IfLimit
 	for iface, limit := range byIface {
 		if conflict[iface] {
-			skipped++
+			skipped += counts[iface]
 			continue
 		}
 		result = append(result, limit)

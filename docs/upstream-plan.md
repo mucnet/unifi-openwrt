@@ -29,3 +29,11 @@ The complete suite must run on a host permitting Unix-domain sockets; nine
 existing socket tests cannot run in the current restricted environment.
 Hardware-specific functionality must not be labelled complete on the basis
 of a synthetic test alone.
+
+## R11 integration evidence
+
+A tester on an Archer C7 v5 with OpenWrt 25.12.6 confirmed association on a dedicated WPA2-Personal WLAN over 5 GHz, an address on its tagged guest network, DNS and TCP port 443 connectivity. The guest rules selected both guest BSSes. The original guest SSID, both-band rate enforcement, guest isolation, wired native/tagged forwarding and interrupted-apply recovery still require independent checks.
+
+The legacy Ethernet profile writer is opt-in via `legacy_port_profiles` and `legacy_auto_trunk`. Preview first. Explicitly managed jacks require one native VLAN; tagged and excluded VLAN membership comes from the controller. An unapplied control such as disabling the jack blocks this plan. A saved baseline restores downlink membership when the controller removes the explicit assignments with switch VLAN provisioning enabled. Additive CPU/uplink trunks may remain. Validate both directions with DHCP on the untagged network, a VLAN-capable test client for tagged networks, and a negative isolation test. Verify management reachability and reboot persistence. Repeat on a second board with different switch numbering before proposing general hardware support.
+
+QoS can use matching wireless and QoS row IDs when the table ordering and device names corroborate them and exactly one WLAN has the ID/name pair. Otherwise only unambiguous aliases qualify. The evaluation script reports equality and match counts without disclosing the IDs. The Archer rate limits need a live check after this change.

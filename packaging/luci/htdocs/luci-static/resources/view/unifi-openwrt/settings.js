@@ -55,6 +55,7 @@ return view.extend({
 		loc.value('all', _('All supported LEDs')); loc.value('status', _('Status LEDs only'));
 		value('features', 'led_blackout', _('LED blackout'), _('Use all or comma-separated activity LED names; empty leaves activity LEDs alone.'), null);
 		value('advanced', 'led_mapping', _('Status LED mapping'), _('Optional comma-separated sysfs names. Empty selects automatically.'), null);
+		flag('advanced', 'legacy_port_profiles', _('Apply legacy Ethernet VLAN profiles'), _('Apply explicit native and tagged VLANs to identified downlink ports. Requires automatic legacy VLAN trunks.'), false);
 		flag('advanced', 'legacy_auto_trunk', _('Automatic legacy VLAN trunks'), _('Opt in only after checking upstream tagged VLAN allowance. Existing management membership is preserved.'), false);
 		var map = s.taboption('advanced', form.TextValue, 'wlan_vlan_map', _('Explicit WLAN VLAN mapping'), _('Optional JSON array of id, ssid and vlan (0 means native). Use only when controller bridge memberships are ambiguous.'));
 		map.rows = 7;

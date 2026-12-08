@@ -56,6 +56,7 @@ config unifi 'main'
 	#option wlan_vlan_map '[]'
 	# Opt in to additive legacy-switch trunks after verifying upstream VLANs.
 	option legacy_auto_trunk '0'
+	option legacy_port_profiles '0'
 	# extra source IP allowed to adopt over SSH; the controller in inform_url is
 	# always allowed, so this is only needed when another host does the SSH
 	#option console '192.168.1.1'

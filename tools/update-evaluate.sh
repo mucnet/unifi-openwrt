@@ -55,7 +55,7 @@ df -k /overlay /tmp
 du -k /usr/bin/uow
 du -sk /etc/unifi-openwrt/state /etc/unifi-openwrt/state/system_cfg.history 2>/dev/null || true
 printf '\n=== Settings (non-secret) ===\n'
-for key in enabled apply apply_snmp legacy_auto_trunk history_keep plan_verbose background_scan inform_trace led_locate; do
+for key in enabled apply apply_snmp legacy_auto_trunk legacy_port_profiles history_keep plan_verbose background_scan inform_trace led_locate; do
 	printf '%s=%s\n' "$key" "$(uci -q get unifi-openwrt.main.$key || echo default)"
 done
 printf '\n=== Runtime ===\n'
@@ -99,6 +99,25 @@ done
 printf '\n=== Guest interface rules and QoS interface counters ===\n'
 nft list set bridge unifi_guest guest_ifs 2>/dev/null || true
 nft list chain bridge unifi_qos forward_hook 2>/dev/null | awk '/[io]ifname.*counter/ {print}'
+printf '\n=== Controller QoS row identity check ===\n'
+if [ -r /etc/unifi-openwrt/state/system_cfg.txt ]; then
+	awk -F= '
+	/^wireless\.[0-9]+\.(id|devname)=/ {
+		split($1,k,"."); w[k[2],k[3]]=$2; wlans[k[2]]=1
+	}
+	/^qos\.vap\.[0-9]+\.(id|devname)=/ {
+		split($1,k,"."); q[k[3],k[4]]=$2; rows[k[3]]=1
+	}
+	END {
+		for (n in rows) {
+			matches=0
+			for (m in wlans) {
+				if (w[m,"id"]!="" && w[m,"id"]==q[n,"id"] && w[m,"devname"]==q[n,"devname"]) matches++
+			}
+			printf "row=%d same_id=%d same_devname=%d matching_wireless_rows=%d\n", n, (w[n,"id"]!="" && w[n,"id"]==q[n,"id"]), (w[n,"devname"]!="" && w[n,"devname"]==q[n,"devname"]), matches
+		}
+	}' /etc/unifi-openwrt/state/system_cfg.txt
+fi
 printf '\n=== Controller switch profile fields (allowlisted) ===\n'
 if [ -r /etc/unifi-openwrt/state/system_cfg.txt ]; then
 	awk -F= '

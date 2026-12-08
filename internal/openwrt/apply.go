@@ -525,6 +525,10 @@ true`
 
 // Features reports what the AP's hostapd supports, plus its radios.
 func (cl *Client) Features() translate.Features {
+	return cl.FeaturesForModel(0, "")
+}
+
+func (cl *Client) FeaturesForModel(rear int, uplink string) translate.Features {
 	out, _ := cl.Run(featureScript)
 	has := map[string]bool{}
 	for _, l := range strings.Fields(string(out)) {
@@ -538,6 +542,15 @@ func (cl *Client) Features() translate.Features {
 			f.LegacySwitch, f.LegacyCPU, f.LegacyUplink = p.Switch, p.SwitchCPUPort, p.SwitchPort
 			f.LegacyCPUDevice, f.LegacyNativeVLAN, f.LegacySlots = p.SwitchCPU[0], p.SwitchNativeVLAN, p.SwitchVLANSlots
 			f.LegacyPorts = p.SwitchVLANPorts
+			snap.UplinkName = uplink
+			if reported := snap.uplinkPort(); reported != nil && reported.Switch == p.Switch && reported.SwitchPort == p.SwitchPort {
+				f.LegacyDownlinks = map[int]int{}
+				for i, port := range snap.physPorts() {
+					if i > 0 && port.Switch == p.Switch && port.SwitchPort != p.SwitchCPUPort && port.SwitchPort != p.SwitchPort {
+						f.LegacyDownlinks[reportedPortIndex(i, rear, rear > 0)] = port.SwitchPort
+					}
+				}
+			}
 			if help, err := cl.Run("swconfig dev " + shQuote(p.Switch) + " help"); err == nil && strings.Contains(string(help), ": vid (") {
 				fields := strings.Fields(string(help))
 				for i, token := range fields {
@@ -554,4 +567,23 @@ func (cl *Client) Features() translate.Features {
 		}
 	}
 	return f
+}
+
+// VerifySwitch independently reads the active PVID on each profiled jack.
+func (cl *Client) VerifySwitch(check translate.SwitchVerification, live translate.Features) error {
+	if check.Name == "" || live.LegacySwitch != check.Name {
+		return fmt.Errorf("legacy switch could not be verified after reload")
+	}
+	for slot, want := range check.Slots {
+		if !translate.SameSwitchPorts(live.LegacyPorts[slot], want) {
+			return fmt.Errorf("switch VLAN slot %d membership differs after reload", slot)
+		}
+	}
+	for port, want := range check.PVID {
+		out, err := cl.Run(fmt.Sprintf("swconfig dev %s port %d get pvid", shQuote(check.Name), port))
+		if err != nil || strings.TrimSpace(string(out)) != strconv.Itoa(want) {
+			return fmt.Errorf("switch port %d PVID differs after reload", port)
+		}
+	}
+	return nil
 }

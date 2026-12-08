@@ -86,7 +86,14 @@ func mask(v string, secret bool) string {
 }
 
 // Result is the plan plus what was deliberately not translated.
+type SwitchVerification struct {
+	Name  string
+	Slots map[int]string
+	PVID  map[int]int
+}
+
 type Result struct {
+	SwitchCheck         *SwitchVerification
 	Blocked             string // unsafe or ambiguous controller configuration; no ops
 	PortProfilesPending bool   // controller requested Ethernet settings this planner cannot apply
 	Ops                 []Op
@@ -129,6 +136,8 @@ type Features struct {
 	LegacyNativeVLAN, LegacyCapacity int
 	LegacySlots                      map[int]int
 	LegacyPorts                      map[int]string
+	LegacyDownlinks                  map[int]int
+	LegacyProfiles                   bool
 	LegacyAutoTrunk                  bool
 	APAddr                           string // address the daemon reaches the AP on (static IPs must keep it)
 	UplinkPort                       string // explicit uplink port (-uplink-port) for tagged VLAN bridges; empty = first br-lan port
@@ -173,7 +182,35 @@ func Plan(cfg Cfg, cur UCI, f Features) Result {
 		reason = err.Error()
 	} else {
 		var shadow UCI
-		trunkOps, f, shadow, err = prepareLegacyTrunks(vlanIDs, cur, f)
+		trunkIDs := vlanIDs
+		var memberships map[string]map[int]string
+		if f.LegacyProfiles && (r.PortProfilesPending || hasLegacyProfileState(cur)) {
+			memberships, trunkIDs, err = legacyMemberships(cfg, f, vlanIDs)
+		}
+		if err == nil {
+			trunkOps, f, shadow, err = prepareLegacyTrunks(trunkIDs, cur, f)
+		}
+		if err == nil && memberships != nil {
+			trunkOps, err = legacyPortOps(memberships, f, cur, shadow, trunkOps)
+			r.PortProfilesPending = err != nil
+			if err == nil && len(trunkOps) > 0 {
+				check := SwitchVerification{Name: f.LegacySwitch, Slots: map[int]string{}, PVID: map[int]int{}}
+				for _, op := range trunkOps {
+					if section, ok := strings.CutSuffix(op.Key, ".ports"); ok {
+						slot, _ := strconv.Atoi(shadow[section+".vlan"])
+						check.Slots[slot] = canonicalSwitchPorts(op.Value)
+					}
+				}
+				for vid, ports := range memberships {
+					for p, mode := range ports {
+						if mode == "untagged" {
+							check.PVID[p], _ = strconv.Atoi(vid)
+						}
+					}
+				}
+				r.SwitchCheck = &check
+			}
+		}
 		if err != nil {
 			reason = err.Error()
 		} else {

@@ -30,6 +30,7 @@ type runtimeStatus struct {
 	MemAvailableKiB     int64     `json:"mem_available_kib"`
 	RollbackPending     bool      `json:"rollback_pending"`
 	RecoveryReady       bool      `json:"recovery_ready"`
+	UnresolvedLimits    int       `json:"unresolved_rate_limits"`
 	PortProfilesPending bool      `json:"port_profiles_pending"`
 }
 

@@ -90,19 +90,15 @@ func (s *Snapshot) Fields(prev *Snapshot, info CfgInfo, caps map[string]RadioCap
 		rear := s.RearUplink > 0 && s.uplinkPort() != nil
 		var rows []map[string]any
 		for i, p := range phys {
-			idx, name := i+1, "Main"
+			idx, name := reportedPortIndex(i, s.RearUplink, rear), "Main"
 			if i == 1 {
 				name = "Secondary"
 			} else if i > 1 {
 				name = fmt.Sprintf("Port %d", i+1)
 			}
 			if rear && i == 0 {
-				idx, name = s.RearUplink, "PoE In + Data"
+				name = "PoE In + Data"
 			} else if rear {
-				idx = i // front ports from 1; more ports than the model has go after the uplink
-				if i >= s.RearUplink {
-					idx = i + 1
-				}
 				name = fmt.Sprintf("Port %d", idx)
 			}
 			speed := p.Speed
@@ -755,4 +751,14 @@ func parentDevice(bssid string, neigh map[string]string) string {
 		}
 	}
 	return found
+}
+
+func reportedPortIndex(i, rearIndex int, rear bool) int {
+	if rear && i == 0 {
+		return rearIndex
+	}
+	if rear && i < rearIndex {
+		return i
+	}
+	return i + 1
 }

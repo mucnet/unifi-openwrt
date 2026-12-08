@@ -67,6 +67,7 @@ function renderStatus(s) {
 		[_('Rollback pending'), s.rollback_pending ? _('Yes — check provisioning') : _('No')],
 		[_('Status age'), duration(age)]
 	];
+	if (s.unresolved_rate_limits > 0) rows.push([_('Unresolved WLAN rate limits'), String(s.unresolved_rate_limits)]);
 	return E('table', { 'class': 'table' }, rows.map(function(row) {
 		return E('tr', { 'class': 'tr' }, [E('td', { 'class': 'td left' }, row[0]), E('td', { 'class': 'td left' }, row[1])]);
 	}));
