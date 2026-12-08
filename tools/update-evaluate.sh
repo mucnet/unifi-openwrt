@@ -80,6 +80,34 @@ printf '\n=== Local VLAN bridge and interface counts ===\n'
 ip link show | awk '/^[0-9]+: br-uow[0-9]+:/ {print $2}'
 iw dev 2>/dev/null | awk '/^[[:space:]]*type AP$/ {n++} END {print "AP interfaces=" n+0}'
 if command -v bridge >/dev/null 2>&1; then bridge vlan show || true; fi
+printf '\n=== WLAN bridge paths and association counts ===\n'
+for path in /sys/class/net/br-uow*/brif; do
+	[ -d "$path" ] || continue
+	br=${path%/brif}
+	printf '%s\n' "${br##*/}"
+	for link in "$path"/*; do
+		[ -e "$link" ] || continue
+		iface=${link##*/}
+		if iw dev "$iface" info >/dev/null 2>&1; then
+			count=$(iw dev "$iface" station dump 2>/dev/null | awk '/^Station / {n++} END {print n+0}')
+			printf '  %s associated=%s\n' "$iface" "$count"
+		else
+			printf '  %s\n' "$iface"
+		fi
+	done
+done
+printf '\n=== Guest interface rules and QoS interface counters ===\n'
+nft list set bridge unifi_guest guest_ifs 2>/dev/null || true
+nft list chain bridge unifi_qos forward_hook 2>/dev/null | awk '/[io]ifname.*counter/ {print}'
+printf '\n=== Controller switch profile fields (allowlisted) ===\n'
+if [ -r /etc/unifi-openwrt/state/system_cfg.txt ]; then
+	awk -F= '
+		/^switch\.(status|vlan\.status)=/ && $2 ~ /^(enabled|disabled)$/ {print}
+		/^switch\.vlan\.[0-9]+\.id=/ && $2 ~ /^[0-9]+$/ {print}
+		/^switch\.vlan\.[0-9]+\.port\.[0-9]+\.mode=/ && $2 ~ /^(tagged|untagged|exclude)$/ {print}
+		/^switch\.port\.[0-9]+\.(status|opmode)=/ && $2 ~ /^(enabled|disabled|switch)$/ {print}
+	' /etc/unifi-openwrt/state/system_cfg.txt
+fi
 printf '\n=== SNMP listener count ===\n'
 netstat -lnu 2>/dev/null | awk '$4 ~ /:161$/ {n++} END {print n+0}'
 printf '\n=== Recent kernel resource/storage warnings ===\n'

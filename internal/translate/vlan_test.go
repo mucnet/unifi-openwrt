@@ -7,6 +7,17 @@ import (
 	"testing"
 )
 
+func TestPlanReportsUnsupportedEthernetProfile(t *testing.T) {
+	cfg := Cfg{"switch.vlan.status": "enabled", "switch.vlan.1.port.1.mode": "untagged"}
+	if result := Plan(cfg, nil, Features{}); !result.PortProfilesPending || len(result.Ops) != 0 {
+		t.Fatalf("unexpected Ethernet profile plan: %+v", result)
+	}
+	cfg["switch.vlan.status"] = "disabled"
+	if Plan(cfg, nil, Features{}).PortProfilesPending {
+		t.Fatal("disabled port VLAN configuration incorrectly reported as pending")
+	}
+}
+
 func TestVLAN(t *testing.T) {
 	cfg := Cfg{
 		"wireless.1.devname": "wifi0ap0", "wireless.1.ssid": "home",

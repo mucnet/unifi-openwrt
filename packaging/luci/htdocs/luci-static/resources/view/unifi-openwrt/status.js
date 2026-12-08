@@ -31,6 +31,7 @@ function configurationStatus(phase) {
 		'in-sync': _('Up to date'),
 		applying: _('Applying changes'),
 		confirmed: _('Changes applied and verified'),
+		partial: _('Supported changes applied. Ethernet port profiles pending.'),
 		blocked: _('Blocked by preflight'),
 		'previously-refused': _('Blocked after an earlier failed apply'),
 		'plan-error': _('Unable to prepare changes'),

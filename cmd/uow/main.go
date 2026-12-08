@@ -143,6 +143,9 @@ func main() {
 			log.Fatalf("Provisioning blocked: %s", result.Blocked)
 		}
 		fmt.Printf("Provisioning preflight passed: %d proposed changes; no changes made.\n", len(result.Ops))
+		if result.PortProfilesPending {
+			fmt.Println(portProfilesPending)
+		}
 		for _, op := range result.Ops {
 			if strings.HasPrefix(op.Key, "network.uowtrunk") || strings.HasPrefix(op.Key, "network.uowvlan") || strings.HasPrefix(op.Key, "wireless.") && strings.HasSuffix(op.Key, ".network") {
 				fmt.Println(op.String())
@@ -839,7 +842,12 @@ func syncACLs(ap *openwrt.Client, r translate.Result, blocked []string) {
 // AP and, when apply is set, applies them with an automatic rollback that is
 // cancelled only if the radios come back, the controller can still be
 // reached (a daemon on the AP) and the console stays healthy.
+const portProfilesPending = "PORT PROFILES: controller settings received but Ethernet port changes are unsupported by this build"
+
 func syncAP(ap *openwrt.Client, cfgPath string, apply bool, api *unifiapi.Client, base unifiapi.Health, informURL string, blocked []string) {
+	if currentStatus != nil {
+		currentStatus.PortProfilesPending = false
+	}
 	provisionStatus("validating", 0)
 	if apply && ap.IsLocal() && lowMemory() {
 		provisionStatus("low-memory", 0)
@@ -855,6 +863,12 @@ func syncAP(ap *openwrt.Client, cfgPath string, apply bool, api *unifiapi.Client
 		provisionStatus("plan-error", 0)
 		log.Printf("plan: %v", err)
 		return
+	}
+	if currentStatus != nil {
+		currentStatus.PortProfilesPending = r.PortProfilesPending
+	}
+	if r.PortProfilesPending {
+		log.Print(portProfilesPending)
 	}
 	if r.Blocked != "" {
 		provisionStatus("blocked", 0)
@@ -922,6 +936,8 @@ func syncAP(ap *openwrt.Client, cfgPath string, apply bool, api *unifiapi.Client
 	if !apply || len(r.Ops) == 0 {
 		if !apply {
 			provisionStatus("preview", len(r.Ops))
+		} else if r.PortProfilesPending {
+			provisionStatus("partial", 0)
 		} else {
 			provisionStatus("in-sync", 0)
 		}
@@ -1027,7 +1043,11 @@ func syncAP(ap *openwrt.Client, cfgPath string, apply bool, api *unifiapi.Client
 		return
 	}
 	log.Printf("apply %s: confirmed (%s)", id, why)
-	provisionStatus("confirmed", len(r.Ops))
+	if r.PortProfilesPending {
+		provisionStatus("partial", len(r.Ops))
+	} else {
+		provisionStatus("confirmed", len(r.Ops))
+	}
 	// A live apply changed only the sections it touched: sync the rest too
 	// while an earlier sync is still owed.
 	if how != "live" || !aclsSynced {
@@ -1238,10 +1258,10 @@ func syncGuest(ap *openwrt.Client, cfgPath string, apply bool) {
 		log.Printf("guest: %v", err)
 		return
 	}
-	byDev := snap.IfnamesByDevname(openwrt.InfoFromCfg(string(b)))
+	byWLAN := snap.APInterfacesByWLAN()
 	var ifs []string
-	for _, d := range g.Devnames {
-		if i := byDev[d]; i != "" {
+	for _, wlan := range g.WLANs {
+		if i := byWLAN[wlan]; i != "" {
 			ifs = append(ifs, i)
 		}
 	}
@@ -1276,15 +1296,11 @@ func syncSteering(ap *openwrt.Client, cfgPath string, apply bool) {
 	}
 	cfg := translate.ParseCfg(string(b))
 	st := translate.BandSteering(cfg)
-	ssidOf := map[string]string{}
-	for k, d := range openwrt.InfoFromCfg(string(b)).DevName {
-		ssid, _, _ := strings.Cut(k, "|")
-		ssidOf[d] = ssid
-	}
+	byDev := openwrt.InfoFromCfg(string(b)).VAPByDevname
 	seen := map[string]bool{}
 	var ssids []string
 	for _, d := range st.Devnames {
-		if s := ssidOf[d]; s != "" && !seen[s] {
+		if s := byDev[d].SSID; s != "" && !seen[s] {
 			seen[s] = true
 			ssids = append(ssids, s)
 		}
@@ -1316,11 +1332,10 @@ func syncLimits(ap *openwrt.Client, cfgPath string, apply bool) {
 			log.Printf("limits: %v", err)
 			return
 		}
-		byDev := snap.IfnamesByDevname(openwrt.InfoFromCfg(string(b)))
-		for _, l := range lims {
-			if i := byDev[l.Devname]; i != "" {
-				ifl = append(ifl, openwrt.IfLimit{Ifname: i, DownKbps: l.DownKbps, UpKbps: l.UpKbps})
-			}
+		var skipped int
+		ifl, skipped = snap.ResolveLimits(openwrt.InfoFromCfg(string(b)), lims)
+		if skipped > 0 {
+			log.Printf("LIMITS: skipped %d unresolved or conflicting VAP limit(s)", skipped)
 		}
 	}
 	if !apply {

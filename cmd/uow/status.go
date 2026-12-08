@@ -17,19 +17,20 @@ import (
 const runtimeStatusPath = "/var/run/unifi-openwrt.status.json"
 
 type runtimeStatus struct {
-	PID               int       `json:"pid"`
-	Running           bool      `json:"running"`
-	Apply             bool      `json:"apply"`
-	Adopted           bool      `json:"adopted"`
-	Phase             string    `json:"provisioning"`
-	Changes           int       `json:"proposed_changes"`
-	LastInform        time.Time `json:"last_successful_inform"`
-	InformErrors      int       `json:"consecutive_inform_errors"`
-	Updated           time.Time `json:"updated"`
-	BootUptimeSeconds int64     `json:"system_uptime_seconds"`
-	MemAvailableKiB   int64     `json:"mem_available_kib"`
-	RollbackPending   bool      `json:"rollback_pending"`
-	RecoveryReady     bool      `json:"recovery_ready"`
+	PID                 int       `json:"pid"`
+	Running             bool      `json:"running"`
+	Apply               bool      `json:"apply"`
+	Adopted             bool      `json:"adopted"`
+	Phase               string    `json:"provisioning"`
+	Changes             int       `json:"proposed_changes"`
+	LastInform          time.Time `json:"last_successful_inform"`
+	InformErrors        int       `json:"consecutive_inform_errors"`
+	Updated             time.Time `json:"updated"`
+	BootUptimeSeconds   int64     `json:"system_uptime_seconds"`
+	MemAvailableKiB     int64     `json:"mem_available_kib"`
+	RollbackPending     bool      `json:"rollback_pending"`
+	RecoveryReady       bool      `json:"recovery_ready"`
+	PortProfilesPending bool      `json:"port_profiles_pending"`
 }
 
 var currentStatus *runtimeStatus

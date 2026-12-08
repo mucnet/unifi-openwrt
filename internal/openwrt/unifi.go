@@ -31,10 +31,11 @@ type RadioCaps struct {
 type CfgInfo struct {
 	IDs     map[string]string // ssid -> wlan id
 	DevName map[string]string // ssid + "|" + radio name (wifiN) -> athN
-	// GuestVAP: devnames of guest VAPs (aaa.N.is_guest). Authorized: guest
+	// GuestWLAN: guest WLAN identities (aaa.N.is_guest). Authorized: guest
 	// MACs the portal let in (filled by the daemon).
-	GuestVAP   map[string]bool
-	Authorized map[string]bool
+	GuestWLAN    map[translate.WLANKey]bool
+	VAPByDevname map[string]translate.WLANKey // unique identities only
+	Authorized   map[string]bool
 }
 
 func (s *Snapshot) Fields(prev *Snapshot, info CfgInfo, caps map[string]RadioCaps) map[string]any {
@@ -228,7 +229,7 @@ func (s *Snapshot) Fields(prev *Snapshot, info CfgInfo, caps map[string]RadioCap
 				vaps = append(vaps, uplinkVAP(vname, name, r, v, s.Neighbours()))
 				continue
 			}
-			guest := info.GuestVAP[vname]
+			guest := info.GuestWLAN[translate.WLANKey{SSID: v.SSID, Radio: name}]
 			stas := []map[string]any{}
 			satReal, satAnom := 0, 0 // sum of the clients' satisfaction_real, their anomaly bits
 			for _, st := range v.Stations {
@@ -530,7 +531,8 @@ func pct(a, b int64) int {
 
 // InfoFromCfg reads WLAN ids and VAP device names from a system_cfg text.
 func InfoFromCfg(systemCfg string) CfgInfo {
-	info := CfgInfo{IDs: WLANIDs(systemCfg), DevName: map[string]string{}, GuestVAP: map[string]bool{}}
+	info := CfgInfo{IDs: WLANIDs(systemCfg), DevName: map[string]string{}, GuestWLAN: map[translate.WLANKey]bool{}, VAPByDevname: map[string]translate.WLANKey{}}
+	ambiguous := map[string]bool{}
 	f := map[string]map[string]string{}
 	for _, line := range strings.Split(systemCfg, "\n") {
 		k, v, ok := strings.Cut(line, "=")
@@ -546,10 +548,18 @@ func InfoFromCfg(systemCfg string) CfgInfo {
 	for _, w := range f {
 		if w["ssid"] != "" && w["parent"] != "" && w["devname"] != "" {
 			info.DevName[w["ssid"]+"|"+w["parent"]] = w["devname"]
+			key := translate.WLANKey{SSID: w["ssid"], Radio: w["parent"]}
+			if old, exists := info.VAPByDevname[w["devname"]]; exists && old != key {
+				ambiguous[w["devname"]] = true
+			}
+			info.VAPByDevname[w["devname"]] = key
 		}
 	}
-	for _, d := range translate.GuestPolicy(translate.ParseCfg(systemCfg)).Devnames {
-		info.GuestVAP[d] = true
+	for name := range ambiguous {
+		delete(info.VAPByDevname, name)
+	}
+	for _, key := range translate.GuestPolicy(translate.ParseCfg(systemCfg)).WLANs {
+		info.GuestWLAN[key] = true
 	}
 	return info
 }

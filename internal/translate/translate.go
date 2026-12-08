@@ -87,11 +87,12 @@ func mask(v string, secret bool) string {
 
 // Result is the plan plus what was deliberately not translated.
 type Result struct {
-	Blocked   string // unsafe or ambiguous controller configuration; no ops
-	Ops       []Op
-	Notes     []string   // decisions and clamps worth reading
-	Skipped   []string   // system_cfg sections not handled (yet)
-	Schedules []Schedule // WLAN broadcast schedules (the AP enforces them)
+	Blocked             string // unsafe or ambiguous controller configuration; no ops
+	PortProfilesPending bool   // controller requested Ethernet settings this planner cannot apply
+	Ops                 []Op
+	Notes               []string   // decisions and clamps worth reading
+	Skipped             []string   // system_cfg sections not handled (yet)
+	Schedules           []Schedule // WLAN broadcast schedules (the AP enforces them)
 	// ACLs: the wanted MAC filter of every planned WLAN section, changed or
 	// not (openwrt.LiveACL decides from it whether a plan can be applied
 	// without a Wi-Fi reload).
@@ -164,7 +165,7 @@ type Features struct {
 // Plan computes the UCI changes that make the AP match system_cfg. Settings
 // the AP cannot honour are clamped (left off) and noted.
 func Plan(cfg Cfg, cur UCI, f Features) Result {
-	var r Result
+	r := Result{PortProfilesPending: hasPortProfiles(cfg)}
 	vlanNet, vlanIDs, err := resolveWLANVLANs(cfg, f.WLANVLANs)
 	reason := ""
 	var trunkOps []Op
@@ -477,6 +478,20 @@ func Plan(cfg Cfg, cur UCI, f Features) Result {
 	sort.Strings(r.Skipped)
 	sort.SliceStable(r.Ops, func(i, j int) bool { return r.Ops[i].Key < r.Ops[j].Key })
 	return r
+}
+
+func hasPortProfiles(cfg Cfg) bool {
+	for key, value := range cfg {
+		if strings.HasPrefix(key, "switch.port.") &&
+			(strings.HasSuffix(key, ".status") || strings.HasSuffix(key, ".opmode")) && value == "disabled" {
+			return true
+		}
+		if cfg["switch.vlan.status"] == "enabled" && strings.HasPrefix(key, "switch.vlan.") &&
+			strings.Contains(key, ".port.") && strings.HasSuffix(key, ".mode") && value != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // defaultOn: wifi-iface boolean options that OpenWrt treats as 1 when absent.

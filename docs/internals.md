@@ -914,6 +914,16 @@ port list.
 
 ## Guest WLANs and the guest portal
 
+Guest policy is tied to the controller's paired wireless and AAA row. Runtime
+selection uses the SSID and radio name, so reusing a controller VAP name on
+another SSID does not carry guest filtering to that WLAN. Rate limits and
+band steering use a VAP name only when it resolves to one WLAN identity.
+Conflicting rate profiles for a single interface are skipped and logged.
+
+Ethernet switch-port overrides are detected separately from WLAN VLAN trunks.
+An active per-port request is reported as pending in status and preflight until
+the target's switch backend can apply it.
+
 Code: `internal/translate/guest.go`, `internal/openwrt/guest.go`,
 `internal/device/portal.go`.
 
