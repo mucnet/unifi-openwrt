@@ -40,6 +40,10 @@ issue with the same facts. All six cells are needed:
   for example "Network 10.6.109 on a UCG Ultra".
 - **Tested**: Only what you ran yourself, and what did not work.
 
+For a new result on a known board, extend its existing [Tested devices](README.md#tested-devices) row. Include the daemon build (and LuCI build for a UI test), switch backend or Wi-Fi driver when relevant, and the observed outcome. Record missing version information as unknown. Use the [hardware test guide](docs/hardware-testing.md) to reproduce the result on a different board.
+
+Update [What works](README.md#what-works) when a feature gains support or a test reveals a limit. Use the existing Works / Partial / Not built legend. Explain whether a partial result comes from a missing implementation, a driver limitation or a pending live test. Mark fork-only changes explicitly until merged upstream.
+
 ## Reporting a problem
 
 Say which device, OpenWrt version, model (`-model`) and controller version,

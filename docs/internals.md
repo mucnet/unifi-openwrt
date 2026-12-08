@@ -420,8 +420,8 @@ ambiguous VLAN memberships block provisioning by default. An opt-in
 `legacy_auto_trunk=1` permits *additive* switch entries when board metadata,
 gateway ARL, native management bridge, live/persistent VLAN table and
 reported VID capacity agree. The planner allocates free slots (not necessarily
-equal to VID) and tags only the CPU and confirmed uplink. Existing VLAN
-entries, PVIDs and physical access ports are never changed. The new trunk
+equal to VID) and tags only the CPU and confirmed uplink. In auto-trunk-only mode, existing VLAN
+entries, PVIDs and physical access ports are preserved. Explicit legacy port profiles can separately change downlink memberships and native PVIDs. See the [port-profile tests](hardware-testing.md#ethernet-port-profiles). The new trunk
 must be observed after reload before confirming the rollback timer.
 Automatic removal of hardware trunk entries is deliberately not implemented.
 An administrator must confirm upstream VLAN allowance first.
@@ -797,7 +797,7 @@ the parent in the UniFi. Code: `internal/openwrt/mesh.go`,
 With site meshing on (`connectivity.enabled`), system_cfg carries
 `mesh.status=enabled`, `mesh.version=3`, `mesh.essid=vwire-<hex>` and a
 hidden VAP (`vwireap<N>`, `usage=downlink`, `wds=enabled`, `vwire=enabled`)
-whose `aaa.N` holds WPA2-PSK/CCMP and the mesh passphrase. With local `mesh_downlink=1` and `mesh_uplink=0`, the translator can provision a matching enabled 5 GHz WPA2/WDS downlink on the native LAN. The inform reports the downlink and its stations in `vwire_vap_table`. See the [Archer test matrix](archer-r14-acceptance.md) for hardware acceptance.
+whose `aaa.N` holds WPA2-PSK/CCMP and the mesh passphrase. With local `mesh_downlink=1` and `mesh_uplink=0`, the translator can provision a matching enabled 5 GHz WPA2/WDS downlink on the native LAN. The inform reports the downlink and its stations in `vwire_vap_table`. See the [mesh role tests](hardware-testing.md#mesh-roles) for hardware acceptance.
 
 ### The watcher
 
@@ -861,7 +861,7 @@ associates with `4addr: on` and a good signal, but almost every data frame
 fails and netifd logs `Not supported (-95)` when the station starts. It looks
 like a limit of the driver's 4-address station mode.
 
-### Mesh Parent
+### Preferred parent for Mesh Connect
 
 The device's `mesh_uplink_1` / `mesh_uplink_2` arrive as `mesh.serial1/2`.
 The watcher sets `bssid_whitelist` (wpa_supplicant `bssid_accept`)

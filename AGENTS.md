@@ -38,7 +38,7 @@ agent tends to get wrong.
 
 ## Fork development and device acceptance
 
-- Read [the Archer acceptance matrix](docs/archer-r14-acceptance.md) before changing legacy VLAN provisioning, mesh or diagnostic output. Record the exact daemon APK, LuCI APK, OpenWrt and controller versions for each new hardware run.
+- Maintain feature status in [What works](README.md#what-works) and device evidence in [Tested devices](README.md#tested-devices). Follow the [hardware test guide](docs/hardware-testing.md) and the reporting instructions in CONTRIBUTING.md. Mark branch-only features and keep earlier device results tied to the build that was exercised.
 - Keep hardware-switch VLAN indices, physical jack labels and UniFi port indices distinct. Check native PVID and tagged membership, especially on the management uplink. Do not rely on Linux bridge counters to see traffic switched entirely in hardware.
 - Test Mesh Parent and Mesh Connect independently. Keep the parent wired and check association, management DHCP, native-LAN client traffic and controller topology. Require separate evidence for tagged VLANs.
 - On small devices, distinguish available system memory from daemon RSS. Background scan, provisioning and APK installation have independent guards. Check behavior after a failed upgrade preflight and preserve rollback and protected configuration backups.
