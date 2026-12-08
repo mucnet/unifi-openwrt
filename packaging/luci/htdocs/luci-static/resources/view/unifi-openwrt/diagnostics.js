@@ -8,17 +8,21 @@ return view.extend({
 	load: function() { return read().catch(function(err) { return {error: String(err)}; }); },
 	render: function(data) {
 		if (data.pending) {
-			var progress = E('p', {}, _('Collecting diagnostics…'));
-			var self = this, tries = 0;
+			var panel = E('div', {}, [E('h2', {}, _('Hardware and provisioning diagnostics')),
+				E('p', {}, _('Collecting diagnostics…'))]);
+			var self = this, deadline = Date.now() + 120000;
+			function show(result) {
+				panel.replaceChildren(self.render(result));
+			}
 			function refresh() {
-				if (!progress.isConnected) return;
 				read().then(function(result) {
-					if (result.pending && ++tries < 60) window.setTimeout(refresh, 2000);
-					else progress.replaceWith(self.render(result.pending ? {error: _('Collection took longer than two minutes. Reload to check again.')} : result));
-				}).catch(function(err) { progress.replaceWith(self.render({error: String(err)})); });
+					if (!result.pending) show(result);
+					else if (Date.now() >= deadline) show({error: _('Collection took longer than two minutes. Check uow -doctor over SSH.')});
+					else window.setTimeout(refresh, 2000);
+				}).catch(function(err) { show({error: String(err)}); });
 			}
 			window.setTimeout(refresh, 2000);
-			return progress;
+			return panel;
 		}
 		if (data.error) return E('p', {'class':'alert-message warning'}, _('Diagnostic RPC failed: %s').format(data.error));
 		function section(title, text) { return E('div', {}, [E('h3', {}, title), E('pre', {style:'white-space:pre-wrap;overflow-wrap:anywhere'}, String(text || _('No data')))]); }

@@ -47,6 +47,18 @@ function make(name, response, fail=false) {
 	assert.match(JSON.stringify(noStatus.render(await noStatus.load())),/No runtime status/);
 	const diag = make('diagnostics',{hardware:'test hardware',packages:'wpad-basic',preview:'PASS'});
 	assert.match(JSON.stringify(diag.render(await diag.load())),/wpad-basic/);
+	// A slow LuCI mount must not cancel the first pending response.
+	const pendingView = make('diagnostics', {hardware:'finished', packages:'wpad'});
+	let refresh;
+	global.window = {setTimeout(fn) { refresh = fn; }};
+	const panel = pendingView.render({pending:true});
+	assert.equal(typeof refresh, 'function');
+	let completed;
+	panel.replaceChildren = node => { completed = node; };
+	refresh();
+	await new Promise(resolve => setImmediate(resolve));
+	assert.match(JSON.stringify(completed), /finished/);
+	delete global.window;
 	const logs = make('logs',{text:'test log'});
 	assert.match(JSON.stringify(logs.render(await logs.load())),/test log/);
 	console.log('LuCI view and RPC contract regression checks passed');
