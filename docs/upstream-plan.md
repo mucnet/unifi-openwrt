@@ -1,39 +1,39 @@
-# Contribution and acceptance plan
+# Upstream contribution plan
 
-The integration branch is a hardware-test candidate, not an upstream release.
-Each upstream change should be rebased on current main, independently tested,
-and contain anonymized fixtures only. Do not duplicate existing work.
+This is the fork maintainer's queue. The comparison on 2026-12-09 covers fork `r11-release` at `c000017` and upstream `main` at `0134660`. The fork delta spans 66 files. A trial integration needed two manual resolutions, in `internal/translate/translate.go` and `packaging/files/etc/config/unifi-openwrt`. Both sides add valid settings there. Preserve upstream's `force_11k` from UCI through the translator and its tests when extracting topics.
 
-| Topic | Proposed contribution / acceptance gate |
+## Existing work to build on
+
+| Upstream work | How to contribute |
 |---|---|
-| Legacy swconfig hardware monitoring | Board metadata and ARL, link and counters; validate on another legacy switch chipset |
-| LED control | Native trigger preservation, all-LED blackout and Locate; validate toggle, Locate and restore on several LED layouts |
-| Hardware diagnostics | Read-only capabilities, temperature, optional dependency suggestions |
-| SNMP | Management IPv4 binding and explicit credentials; actual v2c/v3 polling and controller enable/disable tests |
-| Inform cadence | Bounded normal inform interval and trace severity; validate reconnect and configuration updates |
-| WLAN VLAN resolution | Logical WLAN identity and explicit fallback; prove tagged client DHCP and isolation on hardware |
-| Legacy trunks | Additive, topology-aware slots; test on an isolated legacy switch and verify management traffic |
-| Persistent recovery | Boot journal, timed rollback, confirmed-config preservation; test actual reboot during a canary apply |
-| Packaging | Safe upgrades, flash budget and status; validate clean install and upgrade on OpenWrt releases |
-| LuCI | Separate optional package, narrow UCI and status permissions; validate on a real LuCI installation |
+| [#25, per-port VLAN assignment](https://github.com/antoniocosta/unifi-openwrt/pull/25) (open) | Compare controller parsing, port numbering, DSA handling and reload order with the PR head. Offer the sanitized legacy fixture and native-port results on that PR. Agree on the shared parsing boundary with the author. Submit only the additional swconfig backend once that boundary is available. |
+| [#23, wired uplink detection](https://github.com/antoniocosta/unifi-openwrt/pull/23) (open) | Test the author's branch with a live LAN client while the gateway uplink is unplugged, then recable. Contribute Mesh Connect failover evidence there. Review Mesh Parent as a separate role. |
+| [#29, 802.11k](https://github.com/antoniocosta/unifi-openwrt/issues/29), [#27, DFS](https://github.com/antoniocosta/unifi-openwrt/pull/27), [#24, Google Wifi VLANs](https://github.com/antoniocosta/unifi-openwrt/pull/24), [#18, Ethernet enumeration](https://github.com/antoniocosta/unifi-openwrt/issues/18) (closed) | Exercise the existing fixes when testing scan guards, post-apply checks, tagged WLANs and physical port discovery. Include any new failing fixture and the affected driver in the relevant discussion. |
 
-Existing upstream [PR #25](https://github.com/antoniocosta/unifi-openwrt/pull/25)
-covers DSA per-port VLANs. Its network-before-Wi-Fi ordering informs the
-integration branch; do not submit competing DSA port-profile code. Coordinate
-legacy per-port support and integration after the controller switch schema is
-captured and tested. [PR #23](https://github.com/antoniocosta/unifi-openwrt/pull/23)
-covers mesh uplink detection. Check current upstream issues (including #29 for
-802.11k) before opening a PR. Switch-only device emulation is separate scope.
+## Review queue
 
-The complete suite must run on a host permitting Unix-domain sockets; nine
-existing socket tests cannot run in the current restricted environment.
-Hardware-specific functionality must not be labelled complete on the basis
-of a synthetic test alone.
+Start each independently reviewable change on current upstream main. The stages below are ordered by dependency. Within a stage, each row is a proposed review topic. Include its tests, options and user-facing documentation in the same PR.
 
-## Preparing the VLAN and QoS changes
+| Stage and topic | Scope | Evidence needed for review |
+|---|---|---|
+| 1. Read-only hardware diagnostics | `-doctor`, optional dependencies, idle radio capabilities and hwmon/thermal readings. Split temperature out if reviewed independently. | Exercise missing tools, no sensors and a real sensor. Record full/basic wpad differences. A capability report establishes availability, while a roam test establishes interoperability. |
+| 1. Legacy port monitoring | Board metadata, link/MIB counters, ARL wired clients, LLDP attribution and fallback. | Start with the Archer port walk and LLDP uplink. Add a different port layout or a sanitized capture. Retest DSA and single-port enumeration. Exclude CPU ports and ambiguous client attribution. |
+| 1. LED control | Mapping, blackout, Locate and restoration of native activity triggers. | Verify off/on, Locate cancellation and daemon restart on switch, USB, radio and status LEDs. Exercise a different layout to check defaults. |
+| 1. Inform timing and logging | Cadence during config changes, bounded retry, optional timing trace and concise plan logs. | Test slow collection, unreachable controller and recovery. Confirm a fresh inform and continuous adoption during a config change. |
+| 2. State, status and resource use | Atomic config/history writes, retention, parse caching, volatile runtime status and background-scan memory threshold. Extract storage and scan changes separately where independent. | Test repeated configs, restarts, bounded flash growth, low memory and resumption. Verify the scan threshold leaves the independent provisioning and install guards effective. |
+| 2. Rollback and upgrade | Persistent recovery journal, boot service, safe reinstall, upgrade preflight and backup. Ship init scripts in the SDK and standalone APK. | On an isolated AP interrupt a pending apply by rebooting. Verify restored management and a subsequent clean apply. Test an aborted low-memory upgrade, successful upgrade, config preservation and service recovery. |
+| 2. SNMP | Independent opt-in, management IPv4 binding, literal community, procd lifecycle and optional temperature extension after the sensor collector lands. | Poll v2c from a management host, reject wrong credentials, disable/re-enable and test after an address change. Validate v3 authPriv on an SSL build before claiming live support. |
+| 3. WLAN identity and policy | Resolve logical WLANs and tagged bridge membership across radios. Follow with guest filtering and rate limits on reused VAP names. | Use a sanitized duplicate-name fixture. On each band confirm BSSID, DHCP, DNS and permitted/denied traffic. Check both limit directions and an uncapped control SSID. Ambiguous QoS rows must remain visible and skipped. |
+| 3. Legacy switch writes | After monitoring and recovery, add opt-in CPU/uplink trunks and then per-port native/tagged membership coordinated with #25. | Existing Archer results cover native leases on three jacks. Also test tagged and excluded VLANs with a VLAN-aware wired client, management continuity, profile removal, reboots and a board with different numbering. Check the live PVID and hardware table against the plan. |
+| 3. Mesh Parent | Controller-supplied native-LAN WDS downlink and child reporting. Keep Mesh Connect testing with #23. | Keep the parent wired. Use a genuine UniFi child. Verify association, management DHCP, inform, traffic from a client behind the child, topology and recovery after recabling. Tagged mesh VLANs are future implementation work. |
+| 3. Client Activity | Offer the on-demand link measurement tool alongside monitoring. Track the graph anomaly independently. | Compare aligned five-minute intervals, direction, physical uplink and client counters. The observed LAN2 traffic explains one sample. The historical controller spike remains unresolved. Change accounting only with a reproducer. |
+| 4. Optional LuCI app | After CLI/status fields settle, deliver the noarch package, model catalogue, help, settings, bounded logs, asynchronous diagnostics and narrow RPC permissions. | Test clean install, upgrade, slow diagnostics, stopped daemon, Save/Apply and removal. Verify core-only operation and record compressed size. |
+| 4. Packaging and release CI | Reuse both packagers. In the fork, first run tests and build unsigned core APKs per supported target plus one LuCI noarch APK. Verify package contents, dependencies, versions and SHA-256 manifest. Propose tag publication separately with maintainer agreement. | Produce artifacts on a hosted runner, install the matching pair on an AP and test upgrade from the previous release. Distinguish a PR build from a maintainer-authorized release. Package signing and release tags belong to the publishing project. |
 
-Use the [feature table](../README.md#what-works) and [device reports](../README.md#tested-devices) for current support and hardware evidence. Attach the relevant [hardware test results](hardware-testing.md) to each proposed change. Scope a claim about a tagged WLAN, a native wired port, or a tagged wired port to the path actually exercised.
+## How to close the queue
 
-The legacy Ethernet profile writer is opt-in via `legacy_port_profiles` and `legacy_auto_trunk`. Preview first. Explicitly managed jacks require one native VLAN; tagged and excluded VLAN membership comes from the controller. An unapplied control such as disabling the jack blocks this plan. A saved baseline restores downlink membership when the controller removes the explicit assignments with switch VLAN provisioning enabled. Additive CPU/uplink trunks may remain. Validate both directions with DHCP on the untagged network, a VLAN-capable test client for tagged networks, and a negative isolation test. Verify management reachability and reboot persistence. Repeat on a second board with different switch numbering before proposing general hardware support.
-
-QoS can use matching wireless and QoS row IDs when the table ordering and device names corroborate them and exactly one WLAN has the ID/name pair. Otherwise only unambiguous aliases qualify. The evaluation script reports equality and match counts without disclosing the IDs. The Archer rate limits need a live check after this change.
+1. Before opening each PR, fetch upstream main and relevant PR heads, search open and closed issues, and compare the actual diff. If another branch owns the same change, offer the test or patch there. Record its issue/PR URL and tested SHA in the corresponding row of this file.
+2. Extract by behavior. Shared files such as `cmd/uow/main.go` and the init script contain several topics. Carry only the flags, implementation and tests needed for the current topic. Rebase dependent patches after their prerequisites merge.
+3. Run formatting, vet and the full Go suite on a Linux runner permitting Unix sockets. Run LuCI contract tests for interface changes and package checks for install changes. Nine existing socket tests were blocked in the local trial. A clean hosted run is outstanding.
+4. Add device findings to the existing [hardware table](../README.md#tested-devices) and capability changes to [What works](../README.md#what-works). Follow the [hardware guide](hardware-testing.md) and [contribution rules](../CONTRIBUTING.md). Include daemon, OpenWrt, Network and console versions when known. Distinguish a preview, a hardware readback and a successful client transaction.
+5. After each merge, compare upstream with the pinned fork baseline by path and by behavior. Account for each remaining hunk as merged (link), already covered (upstream commit), pending (missing test or dependency), or fork-only (reason). Keep lab release numbers, download-host instructions and this tracking document in the fork. Carry reusable evaluation tools and development guidance with the corresponding feature. Completion means every difference has a recorded disposition and each claimed supported path has the appropriate evidence.
