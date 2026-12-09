@@ -52,6 +52,7 @@ return view.extend({
 		flag('wireless', 'background_scan', _('Background RF scanning'), _('Periodically looks for nearby access points to populate Wi-Fi neighbour reports. Background scans skip radios serving clients or a mesh uplink and pause when available RAM falls below the configured limit.'), true);
 		var scanMemory = value('wireless', 'scan_min_memory_mib', _('Minimum available RAM for background scans (MiB)'), _('Leave at 16 MiB for normal operation. Lower this only if background scans are repeatedly skipped and the AP is stable under load. A value of 0 disables the memory check for background scans. The separate provisioning memory check still applies.'), '16');
 		scanMemory.datatype = 'uinteger';
+		flag('wireless', 'force_11k', _('802.11k on every WLAN'), _('Neighbour reports even when the controller leaves them off. Needs the full wpad.'), false);
 		flag('wireless', 'ft_verbose', _('Fast roaming trace'), _('Temporary detailed roaming logs.'), false);
 		flag('features', 'locate_beep', _('Locate beep'), _('Only supported on devices with a speaker.'), true);
 		var idle = value('features', 'led_idle', _('Idle LED effect'), _('Rainbow is supported only on compatible RGB hardware.'), null); idle.value('', _('Default')); idle.value('rainbow', _('Rainbow'));
