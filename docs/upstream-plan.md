@@ -8,6 +8,7 @@ Rechecked 2026-12-09 against `r11-release` at `c582c70` (adds only the developme
 
 - `r11-release` is the only fork source for extracting topics. It holds the consolidated, newest version of every fork feature.
 - `contrib-<topic>` branches start on upstream `main` and carry exactly one review topic. Only these become upstream PRs.
+- Before further PRs, the [roadmap issue](upstream-prs/roadmap-issue.md) asks the maintainer which features he wants and in which form. Its answer decides the order below.
 - Each upstream PR text is drafted in `docs/upstream-prs/<topic>.md` and linked from its row below before the PR is opened.
 - `ci/<topic>` is `contrib-<topic>` plus a CI-only workflow commit, used to test a topic alone. Delete it after the PR is merged or closed.
 - The earlier `lab-*`, `openwrt-*` and `uow-*` branches were superseded: on 2026-12-09 every feature they add was present in `r11-release`, partly reworked. They are to be deleted; their last commits are listed below. To restore one while GitHub still holds the commit, push the SHA as a branch.
