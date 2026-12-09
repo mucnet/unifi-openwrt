@@ -17,3 +17,14 @@ jobs:
       - run: go vet ./...
       - run: go test -count=1 ./...
       - run: sh tools/build.sh
+      - name: Build read-only probe for Windows
+        run: |
+          mkdir -p dist/probe
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o dist/probe/owprobe.exe ./cmd/owprobe
+          cd dist/probe && sha256sum owprobe.exe > SHA256SUMS && cat SHA256SUMS
+          echo "commit $GITHUB_SHA" > BUILD.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: owprobe-windows
+          path: dist/probe/*
+          if-no-files-found: error
