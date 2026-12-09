@@ -6,7 +6,7 @@
 
 Thank you for unifi-openwrt. It runs my OpenWrt APs in a UniFi site with nothing changed on the controller, and the code base is a pleasure to work in: small, readable and well tested.
 
-Over the last weeks I built a number of features in a fork ([mucnet/unifi-openwrt](https://github.com/mucnet/unifi-openwrt), branch `r11-release`), mostly on a TP-Link Archer C7 v5 (AR8337 legacy switch, ath9k/ath10k, OpenWrt 25.12.6) adopted as a UHDIW under Network 11.1.61. I don't want to drop a big branch on you. I'd rather send small, independent PRs, each with tests and hardware evidence, in an order you are comfortable with. The first one is open: #<PR> (read-only monitoring of legacy swconfig ports).
+Over the last weeks I built a number of features in a fork ([mucnet/unifi-openwrt](https://github.com/mucnet/unifi-openwrt); [everything compared with your `main`](https://github.com/antoniocosta/unifi-openwrt/compare/main...mucnet:unifi-openwrt:main)), mostly on a TP-Link Archer C7 v5 (AR8337 legacy switch, ath9k/ath10k, OpenWrt 25.12.6) adopted as a UHDIW under Network 11.1.61. I don't want to drop a big branch on you. I'd rather send small, independent PRs, each with tests and hardware evidence, in an order you are comfortable with. The first one is open: #<PR> (read-only monitoring of legacy swconfig ports).
 
 Below is what exists. Could you tell me which of these you would like upstream, which you'd rather not have, and where you'd prefer a different shape?
 

@@ -1,7 +1,7 @@
 name: Build OpenWrt development release
 on:
   push:
-    branches: [r11-release]
+    branches: [main]
     paths: [.github/dev-release.env]
   workflow_dispatch:
 permissions:
@@ -44,7 +44,7 @@ jobs:
           if-no-files-found: error
   prerelease:
     needs: packages
-    if: github.repository == 'mucnet/unifi-openwrt' && github.ref == 'refs/heads/r11-release'
+    if: github.repository == 'mucnet/unifi-openwrt' && github.ref == 'refs/heads/main'
     permissions:
       contents: write
     runs-on: ubuntu-latest

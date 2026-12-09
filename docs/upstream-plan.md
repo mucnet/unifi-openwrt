@@ -2,16 +2,18 @@
 
 This is the fork maintainer's queue. The comparison on 2026-12-09 covers fork `r11-release` at `c000017` and upstream `main` at `0134660`. The fork delta spans 66 files. A trial integration needed two manual resolutions, in `internal/translate/translate.go` and `packaging/files/etc/config/unifi-openwrt`. Both sides add valid settings there. Preserve upstream's `force_11k` from UCI through the translator and its tests when extracting topics.
 
-Rechecked 2026-12-09 against `r11-release` at `c582c70` (adds only the development release workflow after `c000017`): upstream `main` is still `0134660`, and the heads of #25 (`b86aabc`) and #23 (`4e5dbae`) are unchanged since November.
+Rechecked 2026-12-09 against `r11-release` at `c582c70` (adds only the development release workflow after `c000017`): upstream `main` is still `0134660`, and the heads of #25 (`b86aabc`) and #23 (`4e5dbae`) are unchanged since November. The same day upstream `0134660` (force_11k, #29) was merged into the fork at `8acdcd5`, and the fork's `main` moved there.
 
 ## Fork branches
 
-- `r11-release` is the only fork source for extracting topics. It holds the consolidated, newest version of every fork feature.
-- `contrib-<topic>` branches start on upstream `main` and carry exactly one review topic. Only these become upstream PRs.
+- `main` is the fork: every fork feature, the fork's README with its device table, the docs and the tools. Topics are extracted from it. Tests and development releases run on it.
+- Upstream changes come into `main` by merge, never by rebase: `git fetch upstream && git merge upstream/main`, then run the tests. `main` therefore always contains upstream `main`.
+- `r11-release` is frozen at `8acdcd5`, where `main` took over. Keep it for reference.
+- `contrib-<topic>` branches start on the newest upstream `main` and carry exactly one review topic, taken from the newest state of the fork's `main`. Only these become upstream PRs, never `main` itself. Before a PR is opened or updated, rebase its branch on the newest upstream `main` (these branches are ours alone, so rebasing them is fine) and rerun its `ci/<topic>`. When upstream merges a topic, the next upstream merge into `main` brings it back.
 - Before further PRs, the [roadmap issue](upstream-prs/roadmap-issue.md) asks the maintainer which features he wants and in which form. Its answer decides the order below.
 - Each upstream PR text is drafted in `docs/upstream-prs/<topic>.md` and linked from its row below before the PR is opened.
 - `ci/<topic>` is `contrib-<topic>` plus a CI-only workflow commit, used to test a topic alone. Delete it after the PR is merged or closed.
-- The earlier `lab-*`, `openwrt-*` and `uow-*` branches were superseded: on 2026-12-09 every feature they add was present in `r11-release`, partly reworked. They stay in the fork for now; do not open PRs from them. Their last commits are listed below.
+- The earlier `lab-*`, `openwrt-*` and `uow-*` branches were superseded: on 2026-12-09 every feature they add was present in `r11-release` (now `main`), partly reworked. They stay in the fork for now; do not open PRs from them. Their last commits are listed below.
 - `main` follows upstream `main` and carries no fork changes.
 
 <details><summary>Superseded branches and their last commits</summary>
