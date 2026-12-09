@@ -10,7 +10,39 @@ Rechecked 2026-12-09 against `r11-release` at `c582c70` (adds only the developme
 - `contrib-<topic>` branches start on upstream `main` and carry exactly one review topic. Only these become upstream PRs.
 - Each upstream PR text is drafted in `docs/upstream-prs/<topic>.md` and linked from its row below before the PR is opened.
 - `ci/<topic>` is `contrib-<topic>` plus a CI-only workflow commit, used to test a topic alone. Delete it after the PR is merged or closed.
-- The earlier `lab-*`, `openwrt-*` and `uow-*` branches are superseded: on 2026-12-09 every feature they add was present in `r11-release`, partly reworked. Do not open PRs from them. They are to be archived as `archive/<name>` tags and removed as branches.
+- The earlier `lab-*`, `openwrt-*` and `uow-*` branches were superseded: on 2026-12-09 every feature they add was present in `r11-release`, partly reworked. They were deleted that day. To restore one while GitHub still holds the commit, push the SHA below as a branch.
+- `main` follows upstream `main` and carries no fork changes.
+
+<details><summary>Deleted branches and their last commits</summary>
+
+| Branch | Commit |
+|---|---|
+| `lab-blackout-doctor` | `c1d01956967c1ef7598bb7ecab72eb89ba3fa8c3` |
+| `lab-combined` | `eb55f3612415461f96e99ea1c547cf4be8f5038e` |
+| `lab-r10` | `fc58433922d0e4f4d51e238d7707eab48128224b` |
+| `lab-r10-luci2` | `9ae3f8c1f532a70ec9208fbfc98011bedbc615c0` |
+| `lab-r10-luci3` | `4fc210d8cadcb30a87da56b240c15185ec49c62b` |
+| `lab-r10-luci4` | `2ed59f5c88e2eea54453ad626e64ecf50d691776` |
+| `lab-r11-wlan` | `c07b5f37da34ea54bd779bfbb9ae299a236a8680` |
+| `lab-r3` | `5c1283f9dddb1f87d147d762ea2e2f1d63aae2bf` |
+| `lab-r4` | `ff7855f14cd4b3440e7b07ad90570da1cb942d88` |
+| `lab-r5` | `4d1898987fbfa9d4308f35aa9ec6d52460b19467` |
+| `lab-r6` | `c059a2ad29895fa8ed385e09462bd02503493ad6` |
+| `lab-r7-led` | `31bb34f12adf5251ee0702746594696b8956b92e` |
+| `lab-r8` | `f079708ccdeb46f43fdae1a1efed02a1988e51c6` |
+| `lab-r9` | `5fa4388d41b43f38c527a460b9b7e15f6a6ad54c` |
+| `openwrt-doctor` | `005084a02c56fb66e6ce6b5528cee14b69a9e451` |
+| `openwrt-idle-radio-capabilities` | `8091c95133a0c4bfce58cbb987386165b86b843a` |
+| `openwrt-led-blackout` | `5abdd3147f76ef1616e702f535040d406545439e` |
+| `openwrt-led-scope` | `012c5ec85389f0a1daa41d03894b295088824f47` |
+| `openwrt-snmp-explicit-community` | `624d2657ac4b84c545c9eaf43e470f1abe13b6ec` |
+| `openwrt-snmp-optin` | `0309a64b96d821833097daf1326df2ab208f4070` |
+| `openwrt-swconfig-monitoring` | `1fb0b4116ebcf1ca6ca3142aaf9ab77060125186` |
+| `openwrt-temperature` | `6a2aad626ce456d90f0dcefe44a9967062106e62` |
+| `uow-inform-timing` | `8c593820fde4929cfb0e64ea8638ab67971a1ed1` |
+| `uow-inform-trace` | `a664691939e83f6648e2b4745ecb5fe21f899bab` |
+
+</details>
 
 ## Existing work to build on
 
