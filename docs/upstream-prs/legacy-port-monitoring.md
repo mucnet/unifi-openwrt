@@ -1,4 +1,4 @@
-<!-- Draft PR: mucnet:contrib-switch-monitor (de2736d, a0f505d) -> antoniocosta/unifi-openwrt:main (0134660)
+<!-- Opened as https://github.com/antoniocosta/unifi-openwrt/pull/30 (draft). mucnet:contrib-switch-monitor (de2736d, a0f505d) -> antoniocosta/unifi-openwrt:main (0134660)
      Open as draft. -->
 
 # openwrt: Report physical ports on legacy swconfig switches
