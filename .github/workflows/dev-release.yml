@@ -1,0 +1,74 @@
+name: Build OpenWrt development release
+on:
+  push:
+    branches: [r11-release]
+    paths: [.github/dev-release.env]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: dev-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Test daemon and LuCI
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test ./...
+          node tools/test-luci.js
+      - name: Build and verify installable packages
+        run: |
+          . .github/dev-release.env
+          sh tools/build.sh
+          sh tools/mkapk.sh --get-apk
+          VERSION="$CORE_VERSION" sh tools/mkapk.sh
+          VERSION="$LUCI_VERSION" sh tools/mkluci-apk.sh
+          cp tools/update-evaluate.sh tools/check-link.sh dist/apk/
+          cd dist/apk
+          for pkg in *.apk; do
+            "$HOME/.local/opt/apk-tools/bin/apk" verify --allow-untrusted "$pkg"
+          done
+          sha256sum *.apk *.sh > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openwrt-dev-packages
+          path: dist/apk/*
+          if-no-files-found: error
+  prerelease:
+    needs: packages
+    if: github.repository == 'mucnet/unifi-openwrt' && github.ref == 'refs/heads/r11-release'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: openwrt-dev-packages
+          path: packages
+      - name: Publish verified packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . .github/dev-release.env
+          tag="dev-$CORE_VERSION"
+          (cd packages && sha256sum -c SHA256SUMS)
+          if gh release view "$tag" > /dev/null 2>&1; then
+            test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
+            test "$(gh release view "$tag" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA"
+          else
+            gh release create "$tag" --draft --prerelease --target "$GITHUB_SHA" \
+              --title "OpenWrt development build $CORE_VERSION" \
+              --notes "Install the core APK matching /etc/apk/arch. The optional LuCI package $LUCI_VERSION is shared by all targets. Verify SHA256SUMS before installing these unsigned development packages. Mesh Parent interoperability and tagged mesh forwarding remain outside the verified feature set."
+          fi
+          gh release upload "$tag" packages/* --clobber
+          gh release edit "$tag" --draft=false --prerelease --latest=false
