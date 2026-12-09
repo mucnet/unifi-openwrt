@@ -3,6 +3,8 @@
 
 # openwrt: Report physical ports on legacy swconfig switches
 
+Thank you for unifi-openwrt. Adopting a plain OpenWrt AP into a UniFi controller, without touching the controller, is exactly what I was looking for, and the code made it easy to follow how the collect script, the inform loop and the translator fit together. I have been running a fork on a TP-Link Archer C7 v5 and would like to bring back what is useful upstream, one small topic at a time. This is the first one: monitoring only, nothing is written to the switch.
+
 **What was wrong**
 
 On boards with a legacy swconfig switch (for example the Archer C7 v5 with an AR8337), Linux sees only the CPU-facing Ethernet device. The controller therefore got one port: no link, speed or counters per jack, no wired clients per jack, and no way to tie an LLDP neighbour to a physical jack.
