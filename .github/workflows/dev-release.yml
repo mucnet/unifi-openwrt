@@ -31,12 +31,11 @@ jobs:
           sh tools/mkapk.sh --get-apk
           VERSION="$CORE_VERSION" sh tools/mkapk.sh
           VERSION="$LUCI_VERSION" sh tools/mkluci-apk.sh
-          cp tools/update-evaluate.sh tools/check-link.sh dist/apk/
           cd dist/apk
           for pkg in *.apk; do
             "$HOME/.local/opt/apk-tools/bin/apk" verify --allow-untrusted "$pkg"
           done
-          sha256sum *.apk *.sh > SHA256SUMS
+          sha256sum *.apk > SHA256SUMS
           sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:

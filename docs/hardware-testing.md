@@ -11,7 +11,7 @@ Test on an isolated AP with wired management and local recovery access. Back up 
 
 ## Install and baseline
 
-For an APK installation, choose the build for the device architecture. Copy the package and `tools/update-evaluate.sh` to the AP. With the verified absolute package path in `APK` and its release checksum in `SHA256`, run:
+For an APK installation, choose the build for the device architecture. Copy the package and `tools/update-evaluate.sh` from the source tree of the same release tag to the AP. Releases contain only the packages and `SHA256SUMS`. With the verified absolute package path in `APK` and its release checksum in `SHA256`, run:
 
 ```sh
 sh /tmp/update-evaluate.sh "$APK" "$SHA256"
